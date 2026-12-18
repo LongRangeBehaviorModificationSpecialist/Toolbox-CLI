@@ -42,15 +42,15 @@ class AES:
     def _handle_aes_process_file(self, action: str) -> None:
         """Collect user inputs and call aes_process_file."""
         target_file = Utils.get_file_path(self)
-        logger.info(f"The target_file was entered as → '{target_file}'")
+        logger.info(f"The target_file was entered as => '{target_file}'")
 
         output_dir = Utils.get_output_path(self, target_path=target_file)
-        logger.info(f"The output_dir was entered as → '{output_dir}'")
+        logger.info(f"The output_dir was entered as => '{output_dir}'")
 
         password = Utils.get_confirmed_password(self)
-        logger.info(f"User entered password → '{password}'")
+        logger.info(f"User entered password => '{password}'")
 
-        logger.info(f"Action was input as → '{action}'")
+        logger.info(f"Action was input as => '{action}'")
 
         self.aes_process_file(
             target_file=target_file,
@@ -62,18 +62,18 @@ class AES:
 
     def _handle_aes_process_folder(self, action: str) -> None:
         target_dir = Utils.get_directory_path(self)
-        logger.info(f"The target_dir was entered as → '{target_dir}'")
+        logger.info(f"The target_dir was entered as => '{target_dir}'")
 
         output_dir = Utils.get_output_path(self, target_path=target_dir)
-        logger.info(f"The output_dir was entered as → '{output_dir}'")
+        logger.info(f"The output_dir was entered as => '{output_dir}'")
 
         password = Utils.get_confirmed_password(self)
-        logger.info(f"User entered password → '{password}'")
+        logger.info(f"User entered password => '{password}'")
 
-        logger.info(f"Action was input as → '{action}'")
+        logger.info(f"Action was input as => '{action}'")
 
         recursive = Utils.select_recursive_option(self)
-        logger.info(f"The recursive option was set to → '{recursive}'")
+        logger.info(f"The recursive option was set to => '{recursive}'")
 
         self.aes_process_folder(
             target_dir=target_dir,
@@ -119,7 +119,7 @@ class AES:
 
         if not target_path.is_file():
             msg = (
-                f"File validation for '{target_path.name}' failed → the file "
+                f"File validation for '{target_path.name}' failed => the file "
                 "does not exist or is not a file."
             )
             self.ui.error(msg)
@@ -127,7 +127,7 @@ class AES:
             raise FileNotFoundError(msg)
 
         if not Utils.verify_file_access(self, target_file=target_path):
-            msg = f"Access denied for file → '{target_path.name}'"
+            msg = f"Access denied for file => '{target_path.name}'"
             self.ui.error(msg)
             raise PermissionError(msg)
 
@@ -146,7 +146,7 @@ class AES:
             self.ui.info(
                 f"Reading the [{in_color}][i]{target_path.name}[/i][/] file..."
             )
-            logger.info(f"Reading file → '{target_path.name}'")
+            logger.info(f"Reading file => '{target_path.name}'")
 
             original_data = target_path.read_bytes()
 
@@ -166,19 +166,19 @@ class AES:
                 FILE_EXT = "encrypted"
                 output_file = destination_dir / f"{target_path.name}.{FILE_EXT}"
                 logger.info(
-                    f"Encrypted file name will be → "
+                    f"Encrypted file name will be => "
                     f"{target_path.name}.{FILE_EXT}"
                 )
                 # Generate fresh, random cryptographic parameters
                 salt = os.urandom(self.SALT_LENGTH)
-                logger.debug(f"Encryption salt is → [ {salt} ]")
+                logger.debug(f"Encryption salt is => [ {salt} ]")
 
                 # 96-bit IV is standard for GCM
                 iv = os.urandom(self.IV_LENGTH)
-                logger.debug(f"Encryption IV value is → [ {iv} ]")
+                logger.debug(f"Encryption IV value is => [ {iv} ]")
 
                 key = Utils._derive_key(self, password, salt)
-                logger.debug(f"Encryption key value is → [ {key} ]")
+                logger.debug(f"Encryption key value is => [ {key} ]")
 
                 logger.info(f"File encryption started...")
 
@@ -207,7 +207,7 @@ class AES:
                     else destination_dir / f"decrypted_{target_path.name}"
                 )
                 logger.info(
-                    f"Decrypted file name will be → '{output_file.name}'"
+                    f"Decrypted file name will be => '{output_file.name}'"
                 )
 
                 min_length = self.SALT_LENGTH + self.IV_LENGTH + 16
@@ -225,19 +225,19 @@ class AES:
                     # Parse payload layout:
                     # [ SALT ] [ IV ] [ CIPHERTEXT + TAG ]
                     salt = original_data[: self.SALT_LENGTH]
-                    logger.debug(f"Decryption salt value is → [ {salt} ]")
+                    logger.debug(f"Decryption salt value is => [ {salt} ]")
 
                     iv = original_data[
                         self.SALT_LENGTH : self.SALT_LENGTH + self.IV_LENGTH
                     ]
-                    logger.debug(f"Decryption IV value is → [ {iv} ]")
+                    logger.debug(f"Decryption IV value is => [ {iv} ]")
 
                     ciphertext = original_data[
                         self.SALT_LENGTH + self.IV_LENGTH :
                     ]
 
                     key = Utils._derive_key(self, password, salt)
-                    logger.debug(f"Decryption key value is → [ {key} ]")
+                    logger.debug(f"Decryption key value is => [ {key} ]")
 
                     logger.info("File decryption started...")
 
@@ -269,18 +269,18 @@ class AES:
 
             self.ui.success(
                 f"{action.capitalize()}ed [{in_color}]"
-                f"[i]{target_path.name}[/i]  [grey74]→  "
+                f"[i]{target_path.name}[/i]  [grey74]=>  "
                 f"[{out_color}][i]{output_file.name}"
             )
             logger.info(
-                f"{action.capitalize()}ed '{target_path.name}'  →  "
+                f"{action.capitalize()}ed '{target_path.name}'  =>  "
                 f"'{output_file.name}'"
             )
 
             return output_file
 
         except Exception as err:
-            msg = f"Failed to {action} {target_path.name} → {err}"
+            msg = f"Failed to {action} {target_path.name} => {err}"
             self.ui.error(msg)
             logger.error(msg)
             raise RuntimeError(msg) from err
@@ -352,7 +352,7 @@ class AES:
                     and f.suffix.lower() not in ENCRYPTED_EXT_LIST
                 ]
         except Exception as err:
-            msg = f"Failed to retrieve files from {target_path} → {err}"
+            msg = f"Failed to retrieve files from {target_path} => {err}"
             self.ui.error(msg)
             logger.error(msg)
             raise RuntimeError(msg) from err
@@ -382,7 +382,7 @@ class AES:
                 )
                 successful_files.append(processed_path)
             except Exception as err:
-                msg = f"Error during {action}ing {file_path.name} → {err}"
+                msg = f"Error during {action}ing {file_path.name} => {err}"
                 self.ui.error(msg)
                 logger.error(msg)
                 failed_files.append(file_path)

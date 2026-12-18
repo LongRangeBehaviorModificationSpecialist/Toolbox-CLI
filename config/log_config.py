@@ -61,7 +61,7 @@ def setup_logging(
 
     # Log startup info
     root_logger.info(f"===> APPLICATION STARTED <===")
-    root_logger.info(f"Log file → [ '{log_file}' ]")
+    root_logger.info(f"Log file => [ '{log_file}' ]")
 
     # Store log path for reference
     root_logger.log_file = str(log_file)
@@ -82,7 +82,7 @@ def get_logger(name: str = None) -> logging.Logger:
     Returns:
         Logger instance
     """
-    base_logger = logging.getLogger("vector_cli")
+    base_logger = logging.getLogger("toolbox-cli")
     if name:
         return base_logger.getChild(name)
     return base_logger

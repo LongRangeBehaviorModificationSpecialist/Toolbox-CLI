@@ -89,6 +89,7 @@ class Main:
         self._bind_handlers()
         logger.info("All modules initialized successfully")
 
+
     @handle_exceptions()
     def _set_up_modules(self) -> None:
         """Initialize and register all modules."""
@@ -109,12 +110,14 @@ class Main:
         self.time_converter = TimestampConverter(ui=self.ui)
         self._modules["time_converter"] = self.time_converter
 
+
     @handle_exceptions()
     def handle_sigint(self, sig, frame) -> None:
         """Gracefully handles Ctrl+C signals across the entire application."""
         console.print("\n")
         self.ui.warning("Operation cancelled by user. Exiting...\n")
         sys.exit(0)
+
 
     @handle_exceptions()
     def _bind_handlers(self) -> None:
@@ -140,7 +143,7 @@ class Main:
                                 **sub_cat.handler_kwargs
                             )
                             logger.debug(
-                                f"Bound handler → "
+                                f"Bound handler => "
                                 f"[{category_key}][{sub_key}] "
                                 f"{sub_cat.handler_module}."
                                 f"{sub_cat.handler_method}."
@@ -157,7 +160,7 @@ class Main:
                                 and not m.startswith("_")
                             ]
                             self.ui.info(
-                                f"Available → {', '.join(available)}"
+                                f"Available => {', '.join(available)}"
                             )
                     continue
 
@@ -177,7 +180,7 @@ class Main:
                                         **item.handler_kwargs
                                     )
                                 logger.debug(
-                                        f"Bound handler → "
+                                        f"Bound handler => "
                                         f"[{category_key}][{sub_key}]"
                                         f"[{item_key}] "
                                         f"{item.handler_module}."
@@ -195,8 +198,9 @@ class Main:
                                     and not m.startswith("_")
                                 ]
                                 self.ui.info(
-                                    f"Available → {', '.join(available)}"
+                                    f"Available => {', '.join(available)}"
                                 )
+
 
     @handle_exceptions()
     def _call_handler(
@@ -223,6 +227,7 @@ class Main:
         else:
             self.ui.error("No handler callable bound to this menu item")
             return False
+
 
     @handle_exceptions()
     def run_submenu_loop(self, category_key: str) -> None:
@@ -257,7 +262,7 @@ class Main:
             ).strip()
             normalized = selection.lower()
 
-            logger.info(f"User selected → {normalized}")
+            logger.info(f"User selected => {normalized}")
 
             # Check for back command
             if normalized in ["r"]:
@@ -284,7 +289,7 @@ class Main:
             if sub_cat.handler_module and sub_cat.handler_method:
                 logger.info(
                     f"Executing direct handler: "
-                    f"[{category_key}][{normalized}] → {sub_cat.label}"
+                    f"[{category_key}][{normalized}] => {sub_cat.label}"
                 )
                 self._call_handler(menu_item=sub_cat)
 
@@ -306,6 +311,7 @@ class Main:
             if not self._ask_continue():
                 exit_program = True
                 return
+
 
     @handle_exceptions()
     def run_sub_submenu_loop(
@@ -360,7 +366,7 @@ class Main:
             item = sub_cat.submenu_items[normalized]
             logger.info(
                 f"Executing operation: "
-                f"[{category_key}][{sub_cat_key}][{normalized}] → "
+                f"[{category_key}][{sub_cat_key}][{normalized}] => "
                 f"{item.label}"
             )
 
@@ -369,6 +375,7 @@ class Main:
             if not self._ask_continue():
                 exit_loop = True
                 return
+
 
     @handle_exceptions()
     def _ask_continue(self) -> bool:
@@ -389,6 +396,7 @@ class Main:
 
         logger.info("User returned to the previous menu")
         return True
+
 
     @handle_exceptions()
     def display_main_menu(self) -> None:
@@ -443,6 +451,7 @@ class Main:
 
         console.print(menu_panel)
 
+
     @handle_exceptions()
     def display_sub_menu(self, category_key: str) -> None:
         """Render the middle-tier submenu for a top-level category.
@@ -450,7 +459,7 @@ class Main:
         Args:
             category_key: Key from main_categories
             """
-        logger.info(f"User viewing submenu for category → {category_key}")
+        logger.info(f"User viewing submenu for category => {category_key}")
         category = self.config.main_categories.get(category_key)
         if not category:
             self.ui.warning("An invalid category was selected")
@@ -499,6 +508,7 @@ class Main:
         )
 
         console.print(sub_menu_panel)
+
 
     @handle_exceptions()
     def display_sub_sub_menu(
@@ -559,6 +569,7 @@ class Main:
         )
 
         console.print(sub_sub_panel)
+
 
     @handle_exceptions()
     def main(self) -> None:
@@ -631,16 +642,16 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         app.ui.warning("Program interrupted by user. Exiting...")
         logger.info(
-            "KeyboardInterrupt → The program was interrupted by the user."
+            "KeyboardInterrupt => The program was interrupted by the user."
         )
         sys.exit(0)
     except Exception as err:
-        logger.error(f"An unexpected error occured → {err}")
+        logger.error(f"An unexpected error occured => {err}")
         logger.error("Full traceback below:")
         # Include traceback
         logger.error(traceback.format_exc())
 
-        app.ui.error(f"Unexpected error → {err}")
+        app.ui.error(f"Unexpected error => {err}")
         app.ui.warning("Full traceback:")
         # Shows exact line causing error
         app.ui.info(traceback.format_exc())

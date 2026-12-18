@@ -80,7 +80,7 @@ class PGP:
         self.gpg_homedir.mkdir(parents=True, exist_ok=True)
 
         # Now have reliable access without querying gpg.gnupghome
-        self.ui.success(f"GPG initialized with → {self.gpg_homedir}")
+        self.ui.success(f"GPG initialized with => {self.gpg_homedir}")
 
         # Public keyring
         self.pubring_path = self.gpg_homedir / "public-keys-v1.d"
@@ -96,9 +96,9 @@ class PGP:
 
         # Check if files exist
         if self.pubring_path.exists():
-            self.ui.success(f"✓ Public keyring found → {self.pubring_path}")
+            self.ui.success(f"✓ Public keyring found => {self.pubring_path}")
         else:
-            self.ui.warning(f"No public keyring at → {self.pubring_path}")
+            self.ui.warning(f"No public keyring at => {self.pubring_path}")
 
         if not self.verify_gpg_setup():
             self.ui.error(
@@ -173,7 +173,7 @@ class PGP:
                 getattr(status, "stderr", "Unknown Error")
             )
             self.ui.error(
-                f"{current_method}() WAS NOT executed → {status_msg}."
+                f"{current_method}() WAS NOT executed => {status_msg}."
                 f"Please try again."
             )
 
@@ -201,10 +201,10 @@ class PGP:
             key_file = Path(key_file).resolve()
 
             if not key_file.exists():
-                self.ui.warning(f"File not found → {key_file}")
+                self.ui.warning(f"File not found => {key_file}")
                 return
 
-            logger.info(f"Importing PGP key from → {key_file}")
+            logger.info(f"Importing PGP key from => {key_file}")
 
             # Read key content
             with open(key_file, "r", encoding="utf-8") as f:
@@ -213,17 +213,18 @@ class PGP:
             # Import the key
             result = self.gpg.import_keys(key_data)
 
-            logger.info(f"Import result type → {type(result)}")
+            logger.info(f"Import result type => {type(result)}")
             logger.info(
-                f"Import result dir → {[attr for attr in dir(result) if not attr.startswith('_')]}"
+                f"Import result dir => "
+                f"{[attr for attr in dir(result) if not attr.startswith('_')]}"
             )
 
             # FIXED: Safely access all optional attributes
-            imported = getattr(result, 'imported', 0)
-            considered = getattr(result, 'considered', None)
-            missing = getattr(result, 'missing', None)
-            failed = getattr(result, 'failed', None)
-            count = getattr(result, 'count', None)
+            imported = getattr(result, "imported", 0)
+            considered = getattr(result, "considered", None)
+            missing = getattr(result, "missing", None)
+            failed = getattr(result, "failed", None)
+            count = getattr(result, "count", None)
 
 
             if result.fingerprints:
@@ -236,31 +237,31 @@ class PGP:
                     fingerprint = fp  # Already a string
 
                 self.ui.success("✓ Key imported successfully!")
-                self.ui.success(f"Fingerprint → {fingerprint}")
-                self.ui.success(f"Keys imported → {imported}")
+                self.ui.success(f"Fingerprint => {fingerprint}")
+                self.ui.success(f"Keys imported => {imported}")
                 if considered:
-                    self.ui.success(f"Keys considered → {considered}")
+                    self.ui.success(f"Keys considered => {considered}")
                 if missing:
-                    self.ui.warning(f"Keys missing → {missing}")
+                    self.ui.warning(f"Keys missing => {missing}")
                 if failed:
-                    self.ui.error(f"Keys failed → {failed}")
+                    self.ui.error(f"Keys failed => {failed}")
                 if count:
-                    self.ui.info(f"Total keys processed → {count}")
+                    self.ui.info(f"Total keys processed => {count}")
 
                     logger.info(
-                        f"Successfully imported PGP key → {fingerprint}"
+                        f"Successfully imported PGP key => {fingerprint}"
                     )
             else:
                 self.ui.warning(
                     "Warning: No fingerprints returned from import"
                 )
-                self.ui.info(f"Imported count → {imported}")
-                self.ui.warning(f"Failed count → {failed or 0}")
+                self.ui.info(f"Imported count => {imported}")
+                self.ui.warning(f"Failed count => {failed or 0}")
 
         except Exception as err:
-            logger.exception(f"Failed to import PGP key → {err}")
-            self.ui.error(f"Error importing key → {err}")
-            raise RuntimeError(f"Failed to import PGP key → {err}") from err
+            logger.exception(f"Failed to import PGP key => {err}")
+            self.ui.error(f"Error importing key => {err}")
+            raise RuntimeError(f"Failed to import PGP key => {err}") from err
 
 
     def pgp_export_public_key(
@@ -289,20 +290,20 @@ class PGP:
         )
 
         if not public_key_data:
-            self.ui.error(f"Failed to export public key for Key ID → {keyid}")
+            self.ui.error(f"Failed to export public key for Key ID => {keyid}")
             raise
 
         try:
             with open(output_file, "w", newline="\n", encoding="utf-8") as f:
                 f.write(public_key_data)
         except Exception as err:
-            self.ui.error(f"Failed to write key to {output_file} → {err}")
+            self.ui.error(f"Failed to write key to {output_file} => {err}")
             raise RuntimeError(
-                f"Failed to write key to {output_file} → {err}"
+                f"Failed to write key to {output_file} => {err}"
             ) from err
 
         self.ui.info(
-            f"[bold]Public[/bold] key exported successfully to → "
+            f"[bold]Public[/bold] key exported successfully to => "
             f"[bright_blue]{output_file}"
         )
 
@@ -342,11 +343,11 @@ class PGP:
 
         if not private_key_data:
             self.ui.error(
-                f"Failed to export private key for Key ID → {keyid}. "
+                f"Failed to export private key for Key ID => {keyid}. "
                 "Check the keyid/passphrase."
             )
             raise RuntimeError(
-                f"Failed to export private key ID → {keyid}."
+                f"Failed to export private key ID => {keyid}."
             )
 
         try:
@@ -355,13 +356,13 @@ class PGP:
             if os.name != "nt":
                 os.chmod(str(output_file), 0o600)  # Owner read/write only
         except Exception as err:
-            self.ui.error(f"Failed to write key to {output_file} → {err}")
+            self.ui.error(f"Failed to write key to {output_file} => {err}")
             raise RuntimeError(
-                f"Failed to write key to {output_file} → {err}"
+                f"Failed to write key to {output_file} => {err}"
             ) from err
 
         self.ui.info(
-            f"[b]Private[/b] key exported successfully to → "
+            f"[b]Private[/b] key exported successfully to => "
             f"[bright_blue]{output_file}"
         )
 
@@ -425,8 +426,8 @@ class PGP:
         key = self.gpg.gen_key(input_data)
 
         if not key.fingerprint:
-            self.ui.error(f"PGP key generation failed → {key.stderr}")
-            raise RuntimeError(f"PGP key generation failed → {key.stderr}")
+            self.ui.error(f"PGP key generation failed => {key.stderr}")
+            raise RuntimeError(f"PGP key generation failed => {key.stderr}")
 
         keyid = str(key.fingerprint)
 
@@ -534,8 +535,8 @@ class PGP:
                 recipients=recipients,
             )
         except Exception as err:
-            self.ui.error(f"Operation failed → {err}")
-            raise RuntimeError(f"Operation failed → {err}") from err
+            self.ui.error(f"Operation failed => {err}")
+            raise RuntimeError(f"Operation failed => {err}") from err
 
 
     def _handle_pgp_process_folder(self, action: str) -> None:
@@ -616,8 +617,8 @@ class PGP:
             self.ui.success(f"Completed processing {len(results)} files.")
 
         except Exception as err:
-            self.ui.error(f"Operation failed → {err}")
-            raise RuntimeError(f"Operation failed → {err}") from err
+            self.ui.error(f"Operation failed => {err}")
+            raise RuntimeError(f"Operation failed => {err}") from err
 
 
     def pgp_process_file(
@@ -637,7 +638,7 @@ class PGP:
             recipients: Recipient email or key ID(s). Required for public-key
                 encryption. Ignored for symmetric encryption. Optional
                 otherwise.
-            symmetric: True → password-only encryption; False → public-key
+            symmetric: True => password-only encryption; False => public-key
                 encryption. If None, uses the instance default
                 (self.default_symmetric).
             password: Password for symmetric encryption or private key. If
@@ -668,8 +669,8 @@ class PGP:
             self.ui.error(
                 f"{target_file.name} does not exist or is a directory."
             )
-            logger.error(f"Invalid target file path entered → '{target_file}'")
-            raise FileNotFoundError(f"Invalid target file → {target_file}")
+            logger.error(f"Invalid target file path entered => '{target_file}'")
+            raise FileNotFoundError(f"Invalid target file => {target_file}")
 
         # Output path (optional)
         output_path_input = self.ui.prompt(
@@ -684,7 +685,7 @@ class PGP:
         if action == "encrypt":
             # Symmetric vs asymmetric decision
             if use_symmetric:
-            # Password → required for symmetric encryption or decryption
+            # Password => required for symmetric encryption or decryption
                 armored_response = self.ui.confirm(
                     f"Use ASCII-armored output (.asc)?"
                 )
@@ -727,14 +728,14 @@ class PGP:
         logger.debug(f"OUTPUT FILE: {output_file}")
 
         try:
-            self.ui.info(f"Reading file → {target_file.name}...")
+            self.ui.info(f"Reading file => {target_file.name}...")
 
             with open(target_file, "rb") as f:
                 if action == "encrypt":
                     self.ui.info(f"{action.capitalize()}ing file data...")
                     if use_symmetric:
                         logger.info(
-                            f"Starting SYMMETRIC encrypt for → "
+                            f"Starting SYMMETRIC encrypt for => "
                             f"'{target_file.name}'"
                         )
 
@@ -758,9 +759,9 @@ class PGP:
                             output=str(output_file),
                         )
 
-                        logger.info(f"Encryption status.ok → '{status.ok}'")
+                        logger.info(f"Encryption status.ok => '{status.ok}'")
                         logger.info(
-                            f"Encryption status.status → "
+                            f"Encryption status.status => "
                             f"'{getattr(status, 'status', 'NO STATUS ATTR')}'"
                         )
 
@@ -792,23 +793,23 @@ class PGP:
         except Exception as err:
             # Try to extract GPG-specific error message
             if hasattr(err, "stderr"):
-                logger.error(f"GPG stderr → '{err.stderr}'")
+                logger.error(f"GPG stderr => '{err.stderr}'")
             elif hasattr(err, "status"):
-                logger.error(f"GPG status → '{err.status}'")
-            self.ui.error(f"Failed to execute GPG {action}ion → {err}")
+                logger.error(f"GPG status => '{err.status}'")
+            self.ui.error(f"Failed to execute GPG {action}ion => {err}")
 
             # Try to show helpful troubleshooting info
             if "broken pipe" in str(err).lower():
                 self.ui.warning(
                     "Troubleshooting: Check if pinentry is installed. "
-                    "On Linux → 'sudo apt install pinentry-gnome3'"
+                    "On Linux => 'sudo apt install pinentry-gnome3'"
                 )
                 self.ui.warning(
-                    "Also verify GPG agent is running. Use command → "
+                    "Also verify GPG agent is running. Use command => "
                     "'gpg-connect-agent reloadagent /bye'"
                 )
-            logger.error(f"GPG operation failed → '{err}'")
-            raise RuntimeError(f"GPG operation failed → {err}") from err
+            logger.error(f"GPG operation failed => '{err}'")
+            raise RuntimeError(f"GPG operation failed => {err}") from err
 
         # Validate GPG status
         if not status.ok:
@@ -823,11 +824,11 @@ class PGP:
             )
             msg = (
                 f"PGP {action.title()}ion failed for {target_file.name}. GPG "
-                f"status → '{error_msg}'"
+                f"status => '{error_msg}'"
             )
             self.ui.error(msg)
             logger.error(msg)
-            raise RuntimeError(f"PGP {action.title()}ion failed → {error_msg}")
+            raise RuntimeError(f"PGP {action.title()}ion failed => {error_msg}")
 
         # Log status
         if hasattr(self, "print_status"):
@@ -837,7 +838,7 @@ class PGP:
             )
 
         self.ui.success(
-            f"File {action}ed successfully. {target_file.name}  →  "
+            f"File {action}ed successfully. {target_file.name}  =>  "
             f"{output_file.name}"
         )
 
@@ -867,9 +868,9 @@ class PGP:
                 decryption. If None, will be prompted interactively.
             recursive: Traverse the target_dir and process files in
                 sub-folders.
-            armored: True → ASCII-armored (.asc); False → binary (.pgp/.gpg).
+            armored: True => ASCII-armored (.asc); False => binary (.pgp/.gpg).
                 If None, uses the instance default.
-            symmetric: True → password-only encryption; False → public-key
+            symmetric: True => password-only encryption; False => public-key
                 encryption. If None, uses the instance default.
             always_trust: Trust all public keys without verification.
 
@@ -936,7 +937,7 @@ class PGP:
                 ]
 
         except Exception as err:
-            msg = f"Failed to retrieve files from {target_dir} → {err}"
+            msg = f"Failed to retrieve files from {target_dir} => {err}"
             self.ui.error(msg)
             logger.error(msg)
             return []
@@ -963,7 +964,7 @@ class PGP:
                 )
                 successful_files.append(processed_path)
             except Exception as err:
-                msg = f"Error during {action}ing {file_path.name} → {err}"
+                msg = f"Error during {action}ing {file_path.name} => {err}"
                 self.ui.error(msg)
                 logger.error(msg)
                 failed_files.append(file_path)
@@ -1003,7 +1004,7 @@ class PGP:
             clearsign: If True, produce a cleartext-signed document (.asc)
                 that remains readable while carrying an embedded signature.
                 Overrides `detached` when True.
-            armored: True → ASCII-armored output; False → binary. If None,
+            armored: True => ASCII-armored output; False => binary. If None,
                 uses the instance default.
         Returns:
             Path: Path to the resulting signature or signed file.
@@ -1018,7 +1019,7 @@ class PGP:
 
         if not target_file.is_file():
             Utils.print_not_file_error(self, target_file=target_file)
-            raise FileNotFoundError(f"Invalid target file → {target_file}")
+            raise FileNotFoundError(f"Invalid target file => {target_file}")
 
         signer_email = self.ui.prompt(
             "Enter the email address or key ID of the signer's private key"
@@ -1074,11 +1075,11 @@ class PGP:
 
         # Calling the signing method
         try:
-            signing_msg = f"Signing file → '{target_file.name}'..."
+            signing_msg = f"Signing file => '{target_file.name}'..."
             self.ui.info(signing_msg)
             logger.info(signing_msg)
 
-            sig_out_msg = f"Signature will be written to → '{output_file.name}'"
+            sig_out_msg = f"Signature will be written to => '{output_file.name}'"
             self.ui.info(sig_out_msg)
             logger.info(sig_out_msg)
 
@@ -1092,13 +1093,13 @@ class PGP:
                     armor=use_armored,
                     output=str(output_file),
             )
-            sig_create_msg = f"Signature created → '{output_file.name}'"
+            sig_create_msg = f"Signature created => '{output_file.name}'"
             self.ui.success(sig_create_msg)
             logger.info(sig_create_msg)
 
         except Exception as err:
             failed_sig_msg = (
-                f"File signing for '{target_file.name}' failed → '{err}'"
+                f"File signing for '{target_file.name}' failed => '{err}'"
             )
             self.ui.error(failed_sig_msg)
             logger.error(failed_sig_msg)
@@ -1111,7 +1112,7 @@ class PGP:
             error_msg = getattr(status, "stderr", "Unknown GPG error")
             logger.error(error_msg)
             raise RuntimeError(
-                f"PGP signing failed for → {target_file.name}. GPG status → "
+                f"PGP signing failed for => {target_file.name}. GPG status => "
                 f"{error_msg}"
             )
 
@@ -1153,7 +1154,7 @@ class PGP:
 
         if not signature_file.is_file():
             no_sig_file_msg = (
-                f"Signature file not found or invalid file → '{signature_file}'"
+                f"Signature file not found or invalid file => '{signature_file}'"
             )
             self.ui.error(no_sig_file_msg)
             logger.error(no_sig_file_msg)
@@ -1166,13 +1167,13 @@ class PGP:
             original_file = Path(original_file).resolve()
 
             if not original_file.is_file():
-                msg = f"The original file not found → '{original_file}'"
+                msg = f"The original file not found => '{original_file}'"
                 self.ui.error(msg)
                 logger.error(msg)
                 raise FileNotFoundError(msg)
 
         try:
-            verify_msg = f"Verifying signature → '{signature_file.name}'..."
+            verify_msg = f"Verifying signature => '{signature_file.name}'..."
             self.ui.info(verify_msg)
             logger.info(verify_msg)
 
@@ -1187,7 +1188,7 @@ class PGP:
                     verified = self.gpg.verify_file(sig_f)
 
         except Exception as err:
-            msg = f"Verification error for '{signature_file.name}' → '{err}'"
+            msg = f"Verification error for '{signature_file.name}' => '{err}'"
             self.ui.error(msg)
             logger.error(msg)
             return False
@@ -1225,9 +1226,9 @@ class PGP:
             if not key_matches:
                 self.ui.error(
                     f"Signature is valid but was NOT produced by the "
-                    f"expected signer → '{signer_email}'.\n"
-                    f"  → Actual signer key_id      → '{actual_key_id}'\n"
-                    f"  → Actual signer fingerprint → '{actual_fingerprint}'"
+                    f"expected signer => '{signer_email}'.\n"
+                    f"  => Actual signer key_id      => '{actual_key_id}'\n"
+                    f"  => Actual signer fingerprint => '{actual_fingerprint}'"
                 )
                 return False
 
@@ -1299,7 +1300,7 @@ class PGP:
                     "recommended."
                 )
         except Exception as err:
-            self.ui.error(f"Error accessing GPG keyring → {err}")
+            self.ui.error(f"Error accessing GPG keyring => {err}")
             return False
 
         return True

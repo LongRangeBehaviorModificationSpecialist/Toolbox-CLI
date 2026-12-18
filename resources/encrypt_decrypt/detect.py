@@ -189,7 +189,7 @@ class EncryptionDetector:
             self.ui.warning("No files provided")
             logger.warning("No files provided")
             return
-        logger.info(f"The file path(s) were entered as → '{raw_input}'")
+        logger.info(f"The file path(s) were entered as => '{raw_input}'")
 
         self.scan_files(file_paths=paths)
 
@@ -423,10 +423,10 @@ class EncryptionDetector:
             "(separated by spaces)"
         ).strip("\"'")
         path = Path(path_input)
-        logger.info(f"The target_dir was entered as → '{path}'")
+        logger.info(f"The target_dir was entered as => '{path}'")
 
         if not path.exists():
-            warn_msg = f"The input path does not exist → '{path}'"
+            warn_msg = f"The input path does not exist => '{path}'"
             self.ui.error(warn_msg)
             logger.warning(warn_msg)
             return
@@ -436,7 +436,7 @@ class EncryptionDetector:
 
         elif path.is_dir():
             recursive = Utils.select_recursive_option(self)
-            logger.info(f"The recursive option was set to → '{recursive}'")
+            logger.info(f"The recursive option was set to => '{recursive}'")
 
             if recursive:
                 files = [f for f in path.rglob("*") if f.is_file()]
@@ -459,8 +459,8 @@ class EncryptionDetector:
                 )
 
         else:
-            self.ui.error(f"Not a valid file or directory → {path}")
-            logger.error(f"Not a valid file or directory → '{path}'")
+            self.ui.error(f"Not a valid file or directory => {path}")
+            logger.error(f"Not a valid file or directory => '{path}'")
             return
 
         if not files:
@@ -603,11 +603,11 @@ class EncryptionDetector:
 
                 try:
                     csv_path = self.export_results_csv(results, output_path)
-                    export_msg = f"Results exported to → '{csv_path}'"
+                    export_msg = f"Results exported to => '{csv_path}'"
                     self.ui.success(export_msg)
                     logger.info(export_msg)
                 except Exception as err:
-                    export_err_msg = f"Failed to export CSV → {err}"
+                    export_err_msg = f"Failed to export CSV => {err}"
                     self.ui.error(export_err_msg)
                     logger.error(export_err_msg)
 

@@ -42,6 +42,7 @@ class Hashing:
 
     SUPPORTED_EXPORT_FORMATS = ["csv", "json", "txt"]
 
+
     def __init__(self, ui: UIHandlerProtocol | None = None) -> None:
         """
         Initialize Hashing engine.
@@ -52,6 +53,7 @@ class Hashing:
         """
         self.ui = ui or RichUIHandler(get_time=get_time)
         self._chunk_size = 8192  # 8 KB chunks for large file streaming
+
 
     def prompt_algorithm_selection(self) -> List[str]:
         """
@@ -84,11 +86,12 @@ class Hashing:
                 selections = ', '.join(selected_names)
                 self.ui.info(f"Selected: {selections}")
                 logger.info(
-                    f"User chose the following hashing algorithm(s) → "
+                    f"User chose the following hashing algorithm(s) => "
                     f"[ {selections} ]")
                 return algorithms
             else:
                 self.ui.error("Invalid selection. Please use numbers 1-5.")
+
 
     def _parse_algorithm_selection(
             self,
@@ -126,6 +129,7 @@ class Hashing:
 
         return parsed_algorithms if parsed_algorithms else None
 
+
     def _get_hash_key(self, algorithm: str) -> str:
         """Generate result key for algorithm."""
         name = self.ALGORITHM_NAMES[algorithm]
@@ -133,11 +137,13 @@ class Hashing:
             return "Hash"
         return f"{name} Hash"
 
+
     def _wrap_result(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Ensure result has required keys for framework compatibility."""
         if "Validation OK" not in data:
             data["Validation OK"] = "True"
         return data
+
 
     def compute_string_hash(
             self,
@@ -173,6 +179,7 @@ class Hashing:
 
         return results
 
+
     def compute_file_hash(
         self,
         file_path: str,
@@ -190,15 +197,15 @@ class Hashing:
         path = Path(file_path)
 
         if not path.exists():
-            logger.warning(f"File not found → '{file_path}'")
-            raise FileNotFoundError(f"File not found → {file_path}")
+            logger.warning(f"File not found => '{file_path}'")
+            raise FileNotFoundError(f"File not found => {file_path}")
         if not path.is_file():
             logger.warning(f"'{file_path}' is not a file")
-            raise ValueError(f"Not a file → {file_path}")
+            raise ValueError(f"Not a file => {file_path}")
 
         algs = algorithms or self.SUPPORTED_ALGORITHMS
         file_size = path.stat().st_size
-        logger.info(f"Size of '{path}' is → '{file_size:,} bytes'")
+        logger.info(f"Size of '{path}' is => '{file_size:,} bytes'")
 
         hashes = {}
         try:
@@ -214,7 +221,7 @@ class Hashing:
                 for algo in algs:
                     hashes[algo] = hashers[algo].hexdigest()
                     logger.info(
-                        f"The '{algo.upper()}' hash of '{path}' is → "
+                        f"The '{algo.upper()}' hash of '{path}' is => "
                         f"'{hashers[algo].hexdigest()}'"
                     )
         except PermissionError:
@@ -235,6 +242,7 @@ class Hashing:
             results[key] = hashes[algo]
 
         return results
+
 
     def compute_directory_hash(
             self,
@@ -257,11 +265,11 @@ class Hashing:
         path = Path(dir_path)
 
         if not path.exists():
-            logger.warning(f"Directory not found → {dir_path}")
-            raise FileNotFoundError(f"Directory not found → {dir_path}")
+            logger.warning(f"Directory not found => {dir_path}")
+            raise FileNotFoundError(f"Directory not found => {dir_path}")
         if not path.is_dir():
-            logger.warning(f"The input path is not a directory → {dir_path}")
-            raise ValueError(f"Not a directory → {dir_path}")
+            logger.warning(f"The input path is not a directory => {dir_path}")
+            raise ValueError(f"Not a directory => {dir_path}")
 
         recursive = Utils.select_recursive_option(self)
         if recursive:
@@ -334,6 +342,7 @@ class Hashing:
 
         return self._wrap_result(output)
 
+
     def _compute_hashes_for_file(
             self,
             file_path: str,
@@ -359,6 +368,7 @@ class Hashing:
 
         return hashes
 
+
     def _normalize_algorithm(self, algorithm: str) -> str:
         """Normalize algorithm name and validate."""
         algo = algorithm.lower().strip()
@@ -369,11 +379,13 @@ class Hashing:
             )
         return algo
 
+
     def _truncate(self, text: str, max_length: int = 100) -> str:
         """Truncate long strings for display."""
         if len(text) > max_length:
             return text[:max_length] + "..."
         return text
+
 
     def _offer_export(self, results: Dict[str, Any]) -> None:
         """Ask user if they want to export directory results.
@@ -398,15 +410,15 @@ class Hashing:
         format_map = {"1": "csv", "2": "json", "3": "txt"}
 
         if export_choice not in format_map:
-            self.ui.warning("Skipping export → an invalid option was entered")
+            self.ui.warning("Skipping export => an invalid option was entered")
             logger.info(
                 f"Skipping data export. User entered an invalid export "
-                f"option → '{export_choice}'"
+                f"option => '{export_choice}'"
             )
             return
 
         export_format = format_map[export_choice]
-        logger.info(f"User chose to export the results as → '{export_format}'")
+        logger.info(f"User chose to export the results as => '{export_format}'")
 
         # Ask for custom path or use default
         custom_dir = self.ui.prompt(
@@ -420,14 +432,14 @@ class Hashing:
             "Enter the name of the output file (w/o file extension)"
         )
         logger.info(
-            f"User entered the export file name as → '{output_filename}'"
+            f"User entered the export file name as => '{output_filename}'"
         )
 
         timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
         custom_path = (
             custom_dir / f"{timestamp}_{output_filename}.{export_format}"
         )
-        logger.info(f"Full export file path → '{custom_path}'")
+        logger.info(f"Full export file path => '{custom_path}'")
 
         try:
             saved_path = self.export_directory_results(
@@ -440,9 +452,10 @@ class Hashing:
             )
             logger.info(f"The results were exported to: '{saved_path}'")
         except Exception as err:
-            error_msg = f"❌ Export failed → {err}"
+            error_msg = f"❌ Export failed => {err}"
             self.ui.error(error_msg)
             logger.error(error_msg)
+
 
     def export_directory_results(
         self,
@@ -466,7 +479,7 @@ class Hashing:
 
         if export_format not in self.SUPPORTED_EXPORT_FORMATS:
             raise ValueError(
-                f"Unsupported format → '{export_format}'. "
+                f"Unsupported format => '{export_format}'. "
                 f"Choose from: {', '.join(self.SUPPORTED_EXPORT_FORMATS)}"
             )
 
@@ -490,6 +503,7 @@ class Hashing:
             self._export_txt(results=results, path=export_file)
 
         return str(export_file.absolute())
+
 
     def _export_csv(self, results: Dict[str, Any], path: Path) -> None:
         """Export file names and hash values to CSV format."""
@@ -526,6 +540,7 @@ class Hashing:
 
                 writer.writerow(row_data)
 
+
     def _export_json(self, results: Dict[str, Any], path: Path) -> None:
         """Export to JSON format."""
         export_data = {
@@ -554,6 +569,7 @@ class Hashing:
 
         with open(path, "w", encoding="utf-8") as f:
             json.dump(export_data, f, indent=4, ensure_ascii=False)
+
 
     def _export_txt(self, results: Dict[str, Any], path: Path) -> None:
         """Export to plain text format."""
@@ -594,6 +610,7 @@ class Hashing:
         with open(path, "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
 
+
     def run_hash_with_ui_selection(self, input_type: str) -> Dict[str, Any]:
         """
         Interactive flow with algorithm selection and optional export.
@@ -608,14 +625,14 @@ class Hashing:
 
         if input_type == "string":
             user_input = self.ui.prompt("Enter text string to hash")
-            logger.info(f"User entered string value → '{user_input}'")
+            logger.info(f"User entered string value => '{user_input}'")
             results = self.compute_string_hash(
                 text=user_input,
                 algorithms=algorithms,
             )
         elif input_type == "file":
             user_input = self.ui.prompt("Enter path of file to process")
-            logger.info(f"User entered file path → '{user_input}'")
+            logger.info(f"User entered file path => '{user_input}'")
             file_path = user_input.strip("\"'")
             results = self.compute_file_hash(
                 file_path=file_path,
@@ -623,7 +640,7 @@ class Hashing:
             )
         elif input_type == "directory":
             user_input = self.ui.prompt("Enter directory path to process")
-            logger.info(f"User entered directory path → '{user_input}'")
+            logger.info(f"User entered directory path => '{user_input}'")
             dir_path = user_input.strip("\"'")
             results = self.compute_directory_hash(
                 dir_path=dir_path,

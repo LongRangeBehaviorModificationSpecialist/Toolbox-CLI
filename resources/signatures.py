@@ -132,5 +132,6 @@ for ext, sigs in FILE_SIGNATURES.items():
     for sig in check_list:
         if not isinstance(sig, bytes):
             print(
-                f"  ⚠ BAD ENTRY: '{ext}' has value {sig!r} (type: {type(sig).__name__})"
+                f"  ⚠ BAD ENTRY: '{ext}' has value {sig!r} "
+                f"(type: {type(sig).__name__})"
             )

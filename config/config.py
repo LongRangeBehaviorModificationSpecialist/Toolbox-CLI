@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """External configuration for menu items and application settings."""
 
 from dataclasses import dataclass, field

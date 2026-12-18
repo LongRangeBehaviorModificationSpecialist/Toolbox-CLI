@@ -22,8 +22,10 @@ class Results:
     def __init__(self, ui: UIHandlerProtocol | None = None) -> None:
         self.ui = ui or RichUIHandler(get_time=get_time)
 
+
     def _confirm_results(self, saved_path: str) -> None:
         pass
+
 
     @staticmethod
     def print_encode_decode_results_table(results_dict: dict) -> None:
@@ -74,6 +76,7 @@ class Results:
 
         console.print(table)
 
+
     def print_hasher_results(self, results_dict: dict) -> None:
         """Print results in formatted table, handling multiple algorithms."""
 
@@ -87,6 +90,7 @@ class Results:
             Results._print_hash_directory_results(self, data=results_dict)
         else:
             Results._print_hash_simple_results(self, data=results_dict)
+
 
     def _print_hash_simple_results(self, data: dict):
         """Print string/file hash results (single or multiple algorithms)."""
@@ -132,6 +136,7 @@ class Results:
                 table.add_row(label, f"[bright_blue]{value}[/bright_blue]")
 
         console.print(table)
+
 
     def _print_hash_directory_results(self, data: dict):
         """Print directory hash results with summary and per-file tables."""

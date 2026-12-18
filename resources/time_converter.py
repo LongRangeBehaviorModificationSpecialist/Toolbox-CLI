@@ -136,7 +136,7 @@ class AmbiguityReport:
         for i, interp in enumerate(self.interpretations, 1):
             lines.append(f"  #{i} {interp['format']:<20} "
                         f"(endian: {interp.get('endianness', 'N/A'):<6}) "
-                        f"→ {interp['datetime']} "
+                        f"=> {interp['datetime']} "
                         f"[confidence: {interp['confidence']:.1f}%]")
         return "\n".join(lines)
 
@@ -203,12 +203,12 @@ class TimestampConverter:
 
                 self.ui.success("Decoding Successful:")
                 self.ui.info(
-                    f"Format Detected".ljust(25) + "→   [bright_blue]"
+                    f"Format Detected".ljust(25) + "=>   [bright_blue]"
                     f"{result['format']}"
                 )
                 if result.get("endianness") and result["endianness"] != "N/A":
                     self.ui.info(
-                        f"Endianness".ljust(25) + "→   [bright_blue]"
+                        f"Endianness".ljust(25) + "=>   [bright_blue]"
                         f"{result['endianness'].title()}"
                     )
 
@@ -220,41 +220,41 @@ class TimestampConverter:
                 else:
                     conf_label = "🔴 Low"
                 self.ui.info(
-                    f"Confidence".ljust(25) + "→   [bright_blue]"
+                    f"Confidence".ljust(25) + "=>   [bright_blue]"
                     f"{conf:.1f}% ({conf_label})"
                 )
                 self.ui.info(
-                    f"Datetime (UTC)".ljust(25) + "→   [bright_blue]"
+                    f"Datetime (UTC)".ljust(25) + "=>   [bright_blue]"
                     f"{result['iso_format']}"
                 )
                 self.ui.info(
-                    f"Human Readable".ljust(25) + "→   [bright_blue]"
+                    f"Human Readable".ljust(25) + "=>   [bright_blue]"
                     f"{result['human_readable']}"
                 )
                 self.ui.info(
-                    f"Relative Time".ljust(25) + "→   [bright_blue]"
+                    f"Relative Time".ljust(25) + "=>   [bright_blue]"
                     f"{result['relative_time']}"
                 )
 
                 if result.get("raw_value"):
                     self.ui.info(
-                        f"Raw Value Used".ljust(25) + "→   [bright_blue]"
+                        f"Raw Value Used".ljust(25) + "=>   [bright_blue]"
                         f"{result['raw_value']}"
                     )
 
                 if result.get("local_time"):
                     self.ui.info(
-                        f"Local Time".ljust(25) + "→   [bright_blue]"
+                        f"Local Time".ljust(25) + "=>   [bright_blue]"
                         f"{result['local_human_readable']}"
                     )
                     self.ui.info(
-                        f"Local Timezone".ljust(25) + "→   [bright_blue]"
+                        f"Local Timezone".ljust(25) + "=>   [bright_blue]"
                         f"{result['target_timezone']}"
                     )
                     #
 
             except ValueError as err:
-                self.ui.error(f"DECODE FAILED → {err}")
+                self.ui.error(f"DECODE FAILED => {err}")
 
         else:
             dt_input = Utils.get_time_converter_input(self, method="encode")
@@ -293,11 +293,11 @@ class TimestampConverter:
 
                 self.ui.success("Encoding Successful:")
                 self.ui.info(
-                    f"Original Datetime".ljust(25) + "→   [bright_blue]"
+                    f"Original Datetime".ljust(25) + "=>   [bright_blue]"
                     f"{results['human_readable']}"
                 )
                 self.ui.info(
-                    f"ISO Format".ljust(25) + "→   [bright_blue]"
+                    f"ISO Format".ljust(25) + "=>   [bright_blue]"
                     f"{results['input_datetime']}"
                 )
 
@@ -305,17 +305,17 @@ class TimestampConverter:
                     if key not in ("human_readable", "input_datetime"):
                         if isinstance(value, int):
                             self.ui.info(
-                                f"{key}".ljust(25) + "→   [bright_blue]"
+                                f"{key}".ljust(25) + "=>   [bright_blue]"
                                 f"{value}  [{(hex(value)).upper()}]"
                             )
                         else:
                             self.ui.info(
-                                f"{key}".ljust(25) + "→   [bright_blue]"
+                                f"{key}".ljust(25) + "=>   [bright_blue]"
                                 f"{value}"
                             )
 
             except (ValueError, KeyError) as err:
-                self.ui.error(f"ENCODING FAILED → {err}")
+                self.ui.error(f"ENCODING FAILED => {err}")
 
 
     def decode(
@@ -393,7 +393,7 @@ class TimestampConverter:
             except Exception:
                 continue
 
-        raise ValueError(f"Unable to parse timestamp → {timestamp}")
+        raise ValueError(f"Unable to parse timestamp => {timestamp}")
 
 
     def encode(
@@ -549,7 +549,7 @@ class TimestampConverter:
             best = interpretations[0]
             recommendation = (
                 f"Most likely: {best['format']} ({best['endianness']} "
-                f"endian) → {best['datetime']} [{best['confidence']:.1f}% "
+                f"endian) => {best['datetime']} [{best['confidence']:.1f}% "
                 f"confidence]"
             )
 
@@ -770,15 +770,15 @@ class TimestampConverter:
             return False
         clean = value.lower().replace('_', '')
 
-        # Explicit 0x prefix → always hex
+        # Explicit 0x prefix => always hex
         if clean.startswith('0x'):
             return all(c in '0123456789abcdef' for c in clean[2:]) and len(clean[2:]) > 0
 
-        # No prefix → only hex if it contains at least one hex letter (a-f)
+        # No prefix => only hex if it contains at least one hex letter (a-f)
         if any(c in 'abcdef' for c in clean):
             return all(c in '0123456789abcdef' for c in clean) and len(clean) > 0
 
-        # Pure digits with no prefix → NOT hex, treat as decimal
+        # Pure digits with no prefix => NOT hex, treat as decimal
         return False
 
 
@@ -879,7 +879,7 @@ class TimestampConverter:
         lo, hi = self.VALID_WINDOWS_RANGE
         ok = lo <= v <= hi
         seconds = v / self.HUNDRED_NANOSECONDS_PER_SECOND
-        return ok, seconds, f"FILETIME → {seconds:.0f}s from 1601" if ok else "Out of range"
+        return ok, seconds, f"FILETIME => {seconds:.0f}s from 1601" if ok else "Out of range"
 
 
     def _validate_chrome(self, v: int) -> Tuple[bool, float, str]:
@@ -924,7 +924,7 @@ class TimestampConverter:
         return (
             ok,
             seconds_from_year1,
-            f"Ticks → {seconds_from_year1:.0f}s from year 1"
+            f"Ticks => {seconds_from_year1:.0f}s from year 1"
             if ok
             else "Out of range"
         )
@@ -974,7 +974,7 @@ class TimestampConverter:
         # Only try packed format if long enough (needs at least
         # 14 chars: YYYYMMDDHHMMSS)
         if len(value) >= 14 and value.isdigit():
-            formats.insert(0, '%Y%m%d%H%M%S')
+            formats.insert(0, "%Y%m%d%H%M%S")
 
         for fmt in formats:
             try:
@@ -1064,7 +1064,7 @@ class TimestampConverter:
         return None
 
 
-    # --- RAW VALUE → DATETIME CONVERSION
+    # --- RAW VALUE => DATETIME CONVERSION
 
     def _convert_raw_to_datetime(
             self,
@@ -1211,8 +1211,8 @@ class TimestampConverter:
         print("🕐  UNIVERSAL TIMESTAMP CONVERTER v3.0")
         print("   Decode · Encode · Ambiguity · Timezones · Relative Time   ")
         print("""
-        [1] DECODE          - Convert timestamp → human-readable datetime
-        [2] ENCODE          - Convert datetime string → timestamp format(s)
+        [1] DECODE          - Convert timestamp => human-readable datetime
+        [2] ENCODE          - Convert datetime string => timestamp format(s)
         [3] AMBIGUITY CHECK - Analyze all possible interpretations
         [4] BATCH PROCESS   - Convert multiple timestamps at once
         [5] FORMAT INFO     - Learn about supported timestamp formats
@@ -1243,7 +1243,7 @@ class TimestampConverter:
         Returns:
             The IANA timezone name (e.g. 'America/New_York') or None.
         """
-        # Mapping: user-friendly abbreviation → IANA timezone name
+        # Mapping: user-friendly abbreviation => IANA timezone name
         ZONE_MAP = {
             'UTC':   'UTC',
             'GMT':   'UTC',
@@ -1296,7 +1296,7 @@ class TimestampConverter:
             # Validate the entered value against ZONE_MAP
             if tz_input in ZONE_MAP:
                 iana_name = ZONE_MAP[tz_input]
-                self.ui.info(f"{tz_input} → {iana_name}")
+                self.ui.info(f"{tz_input} => {iana_name}")
                 return iana_name
             else:
                 self.ui.warning(
@@ -1369,7 +1369,7 @@ class TimestampConverter:
                         )
 
                 except ValueError as err:
-                    self.ui.error(f"DECODE FAILED → {err}")
+                    self.ui.error(f"DECODE FAILED => {err}")
 
             elif choice == "2":  # ENCODE
                 print("🔧 TIMESTAMP ENCODER")
@@ -1415,7 +1415,7 @@ class TimestampConverter:
                                 print(f"  {key:25s}: {value}")
 
                 except (ValueError, KeyError) as err:
-                    self.ui.error(f"ENCODING FAILED → {err}")
+                    self.ui.error(f"ENCODING FAILED => {err}")
 
             elif choice == "3":  # AMBIGUITY CHECK
                 print("🔬 AMBIGUITY ANALYZER")
@@ -1468,7 +1468,7 @@ class TimestampConverter:
 
                     if interp.get("local_human_readable"):
                         self.ui.info(
-                            f"Local ({target_tz}) → "
+                            f"Local ({target_tz}) => "
                             f"{interp['local_human_readable']}"
                         )
 
@@ -1536,7 +1536,7 @@ class TimestampConverter:
                 break
 
             else:
-                print(f"Invalid choice → '{choice}'. Please enter 1-7.")
+                print(f"Invalid choice => '{choice}'. Please enter 1-7.")
 
 
 def _display_format_info():

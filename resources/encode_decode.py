@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 
 import base64
+import binascii
 import codecs
-import functools
+import re
 import string
 from typing import Dict, Tuple
 
@@ -159,19 +160,45 @@ class EncodeDecode:
             Results.print_encode_decode_results_table(results_dict=results)
 
         except ValueError as err:
-            self.ui.error(f"Validation Error → {err}")
+            self.ui.error(f"Validation Error => {err}")
             self.ui.info(
                 "[dim]Tip: Try simpler characters like letters and numbers."
             )
 
 
     PRINTABLE_ASCII = set(string.printable)
-    CONTROL_CHARS = set(chr(i) for i in range(32) if chr(i) not in '\t\n\r')
+    CONTROL_CHARS = (
+        set(chr(i) for i in range(32) if chr(i) not in '\t\n\r') | {chr(127)}
+    )
     WHITESPACE = set(string.whitespace)
 
 
-    def validate_ascii_input(self, input_value: str) -> Tuple[bool, str]:
-        """Comprehensive input validation."""
+    def _validate_ascii_input(self, input_value: str) -> Tuple[bool, str]:
+        r"""Check that a string is plain 7-bit ASCII text.
+
+        Accepts letters, digits, punctuation, space, tab, newline and
+        carriage return.  Rejects empty strings, non-string values,
+        characters above code point 127, and control characters (code
+        points 0-31 other than tab, newline and carriage return, plus
+        DEL / 127).
+
+        Args:
+            input_value (str): The text to check.
+
+        Returns:
+            Tuple[bool, str]: '(True, "")' if the text is valid.  Otherwise
+            '(False, message)', where the message describes the first three
+            problems found (position and character) and ends with '...' if
+            there are more.
+
+        Example:
+            >>> Ascii().validate_ascii_input("Hello")
+            (True, '')
+            >>> Ascii().validate_ascii_input("")
+            (False, 'Input cannot be empty')
+            >>> Ascii().validate_ascii_input("caf\xe9")[0]
+            False
+        """
         if not input_value:
             return False, "Input cannot be empty"
 
@@ -183,9 +210,9 @@ class EncodeDecode:
             code = ord(char)
 
             if code > 127:
-                issues.append(f"Position {pos} → Non-ASCII '{char}' (U+{code:04X})")
+                issues.append(f"Position {pos} => Non-ASCII '{char}' (U+{code:04X})")
             elif char in self.CONTROL_CHARS:
-                issues.append(f"Position {pos} → Control character (ord={code})")
+                issues.append(f"Position {pos} => Control character (ord={code})")
 
         if issues:
             return False, "; ".join(issues[:3]) + ("..." if len(issues) > 3 else "")
@@ -194,11 +221,30 @@ class EncodeDecode:
 
 
     def sanitize_input(self, input_value: str, mode: str = "strict") -> str:
-        """Sanitize input based on mode.
+        r"""Clean text so that it contains only ASCII, according to 'mode'.
+
+        This method is not currently called by the program.  Tab, newline
+        and carriage return are always kept.  Note that DEL (127) is treated
+        as printable here.
 
         Args:
-            mode: "strict" (raise), "replace" (swap bad chars), "remove"
-                (delete bad chars)
+            input_value (str): The text to sanitise.
+            mode (str): 'strict' (default) raises ValueError on the first
+                control or non-ASCII character.  'replace' swaps each
+                offending character for '?'.  'remove' deletes them.
+
+        Returns:
+            str: The sanitised text.
+
+        Raises:
+            ValueError: In strict mode, when a control or non-ASCII character
+                is found.
+
+        Example:
+            >>> Ascii().sanitize_input('caf\xe9', mode='replace')
+            'caf?'
+            >>> Ascii().sanitize_input('caf\xe9', mode='remove')
+            'caf'
         """
         sanitized = []
 
@@ -219,7 +265,7 @@ class EncodeDecode:
                 # Strict mode
                 else:
                     raise ValueError(
-                        f"Control character at position → ord({code})"
+                        f"Control character at position => ord({code})"
                     )
             # Non-ASCII characters
             else:
@@ -228,21 +274,51 @@ class EncodeDecode:
                 elif mode == "replace":
                     sanitized.append('?')
                 else:
-                    raise ValueError(f"Non-ASCII character → '{char}'")
+                    raise ValueError(f"Non-ASCII character => '{char}'")
         return ''.join(sanitized)
 
 
     def ascii_to_base64(self, input_value: str) -> str:
-        """Convert the ascii input string to base64 string."""
-        is_valid, error_msg = self.validate_ascii_input(input_value)
+        """Encode ASCII text as Base64.
+
+        Args:
+            input_value (str): ASCII text (checked with validate_ascii_input).
+
+        Returns:
+            str: The Base64 text, with '=' padding where needed.
+
+        Raises:
+            ValueError: If the input is empty or is not plain ASCII.
+
+        Example:
+            >>> Ascii().ascii_to_base64('Hello')
+            'SGVsbG8='
+        """
+        is_valid, error_msg = self._validate_ascii_input(input_value)
         if not is_valid:
             raise ValueError(error_msg)
-        return base64.b64encode(input_value.encode("ascii", errors="ignore")).decode()
+        return base64.b64encode(
+            input_value.encode("ascii", errors="ignore")
+        ).decode()
 
 
     def ascii_to_base32(self, input_value: str) -> str:
-        """Converts an ascii string to its base32 encoded representation."""
-        is_valid, error_msg = self.validate_ascii_input(input_value)
+        """Encode ASCII text as Base32.
+
+        Args:
+            input_value (str): ASCII text (checked with validate_ascii_input).
+
+        Returns:
+            str: The Base32 text, with '=' padding where needed.
+
+        Raises:
+            ValueError: If the input is empty or is not plain ASCII.
+
+        Example:
+            >>> Ascii().ascii_to_base32('Hello')
+            'JBSWY3DP'
+        """
+        is_valid, error_msg = self._validate_ascii_input(input_value)
         if not is_valid:
             raise ValueError(error_msg)
         return base64.b32encode(
@@ -251,299 +327,842 @@ class EncodeDecode:
 
 
     def ascii_to_binary(self, input_value: str) -> str:
-        """Convert the ascii input string to binary string."""
-        is_valid, error_msg = self.validate_ascii_input(input_value)
+        """Convert ASCII text to binary, one 8-bit group per character.
+
+        Args:
+            input_value (str): ASCII text (checked with validate_ascii_input).
+
+        Returns:
+            str: Space-separated 8-bit binary groups.
+
+        Raises:
+            ValueError: If the input is empty or is not plain ASCII.
+
+        Example:
+            >>> Ascii().ascii_to_binary('Hi')
+            '01001000 01101001'
+        """
+        is_valid, error_msg = self._validate_ascii_input(input_value)
         if not is_valid:
             raise ValueError(error_msg)
         return " ".join(bin(ord(c))[2:].zfill(8) for c in input_value)
 
 
     def ascii_to_decimal(self, input_value: str) -> str:
-        """Convert the ascii input string to decimal string."""
-        is_valid, error_msg = self.validate_ascii_input(input_value)
+        """Convert ASCII text to the decimal code of each character.
+
+        Args:
+            input_value (str): ASCII text (checked with validate_ascii_input).
+
+        Returns:
+            str: Space-separated decimal character codes.
+
+        Raises:
+            ValueError: If the input is empty or is not plain ASCII.
+
+        Example:
+            >>> Ascii().ascii_to_decimal('Hi')
+            '72 105'
+        """
+        is_valid, error_msg = self._validate_ascii_input(input_value)
         if not is_valid:
             raise ValueError(error_msg)
         return " ".join(str(ord(i)) for i in input_value)
 
 
     def ascii_to_hexadecimal(self, input_value: str) -> str:
-        """Convert the ascii input string to hexadecimal string."""
-        is_valid, error_msg = self.validate_ascii_input(input_value)
+        """Convert ASCII text to hexadecimal (two digits per character).
+
+        Args:
+            input_value (str): ASCII text (checked with validate_ascii_input).
+
+        Returns:
+            str: Space-separated upper-case hex bytes.
+
+        Raises:
+            ValueError: If the input is empty or is not plain ASCII.
+
+        Example:
+            >>> Ascii().ascii_to_hexadecimal('Hi')
+            '48 69'
+        """
+        is_valid, error_msg = self._validate_ascii_input(input_value)
         if not is_valid:
             raise ValueError(error_msg)
-        return " ".join(f"{ord(c):02X}" for c in input_value)
+        spaced = " ".join(f"{ord(c):02X}" for c in input_value)
+        not_spaced =  "".join(f"{ord(c):02X}" for c in input_value)
+        return spaced, not_spaced
 
 
     def ascii_to_rot13(self, input_value: str) -> str:
-        """Convert the ascii input string to rot13 string."""
-        is_valid, error_msg = self.validate_ascii_input(input_value)
+        """Apply the ROT13 substitution cipher to ASCII text.
+
+        Letters are rotated 13 places and keep their case; digits,
+        punctuation and whitespace are unchanged.  Applying the function
+        twice returns the original text.
+
+        Args:
+            input_value (str): ASCII text (checked with validate_ascii_input).
+
+        Returns:
+            str: The ROT13 text.
+
+        Raises:
+            ValueError: If the input is empty or is not plain ASCII.
+
+        Example:
+            >>> Ascii().ascii_to_rot13('Hello')
+            'Uryyb'
+        """
+        is_valid, error_msg = self._validate_ascii_input(input_value)
         if not is_valid:
             raise ValueError(error_msg)
         return codecs.encode(input_value, "rot_13")
 
 
+
+    def _decode_b64(self, input_value: str) -> bytes:
+        """Validate Base64 text and return the bytes it encodes.
+
+        All whitespace is ignored and missing '=' padding is added.
+        Characters outside the standard Base64 alphabet are rejected rather
+        than silently discarded.  Every other method in this class decodes
+        through this helper.
+
+        Args:
+            input_value (str): Base64 text.
+
+        Returns:
+            bytes: The decoded bytes.
+
+        Raises:
+            ValueError: If the input is empty or is not valid Base64.
+
+        Example:
+            >>> Base64()._decode('SGVsbG8')
+            b'Hello'
+        """
+        cleaned = "".join(input_value.split())
+        if not cleaned:
+            raise ValueError("Input can not be empty.")
+        cleaned += "=" * (-len(cleaned) % 4)
+        try:
+            return base64.b64decode(cleaned, validate=True)
+        except binascii.Error as err:
+            raise ValueError(f"Invalid Base64 input ({err}).") from err
+
+
     def base64_to_ascii(self, input_value: str) -> str:
-        """Convert base64 string to ascii string."""
-        return base64.b64decode(input_value).decode()
+        """Decode Base64 text to a string (the bytes are read as UTF-8).
+
+        Args:
+            input_value (str): Base64 text.
+
+        Returns:
+            str: The decoded text.
+
+        Raises:
+            ValueError: If the input is not valid Base64, or if the decoded
+                bytes are not valid UTF-8 text (for example binary data).
+
+        Example:
+            >>> Base64().base64_to_ascii('SGVsbG8=')
+            'Hello'
+        """
+        try:
+            return self._decode_b64(input_value).decode("utf-8")
+        except UnicodeDecodeError as err:
+            raise ValueError("Data is not valid UTF-8 text.") from err
 
 
     def base64_to_base32(self, input_value: str) -> str:
-        """Convert a base64 string to a base32 string."""
-        raw_bytes = base64.b64decode(input_value)
-        return base64.b32encode(raw_bytes).decode("ascii")
+        """Convert Base64 text to Base32 text.
+
+        Args:
+            input_value (str): Base64 text.
+
+        Returns:
+            str: The Base32 encoding of the same bytes.
+
+        Raises:
+            ValueError: If the input is not valid Base64.
+
+        Example:
+            >>> Base64().base64_to_base32('SGVsbG8=')
+            'JBSWY3DP'
+        """
+        return base64.b32encode(self._decode_b64(input_value)).decode("ascii")
 
 
     def base64_to_binary(self, input_value: str) -> str:
-        """Convert base64 string to binary string."""
-        return " ".join(
-            format(ord(c), "b").zfill(8) for c in base64.b64decode(
-                input_value).decode()
-        )
+        """Convert Base64 text to binary, one 8-bit group per decoded byte.
+
+        Args:
+            input_value (str): Base64 text.
+
+        Returns:
+            str: Space-separated 8-bit binary groups.
+
+        Raises:
+            ValueError: If the input is not valid Base64.
+
+        Example:
+            >>> Base64().base64_to_binary('SGk=')
+            '01001000 01101001'
+        """
+        return " ".join(f"{b:08b}" for b in self._decode_b64(input_value))
 
 
     def base64_to_decimal(self, input_value: str) -> str:
-        """Convert base64 string to decimal string."""
-        d = [ord(c) for c in base64.b64decode(input_value).decode()]
-        return " ".join(str(x) for x in d)
+        """Convert Base64 text to the decimal value of each decoded byte.
+
+        Args:
+            input_value (str): Base64 text.
+
+        Returns:
+            str: Space-separated decimal byte values (0-255).
+
+        Raises:
+            ValueError: If the input is not valid Base64.
+
+        Example:
+            >>> Base64().base64_to_decimal('SGk=')
+            '72 105'
+        """
+        return " ".join(str(b) for b in self._decode_b64(input_value))
 
 
     def base64_to_hexadecimal(self, input_value: str) -> str:
-        """Convert base64 string to hexadecimal string."""
-        decoded_bytes = base64.b64decode(input_value)
-        return " ".join(f"{n:02x}" for n in decoded_bytes).upper()
+        """Convert Base64 text to hexadecimal, one two-digit value per
+        decoded byte.
 
+        Args:
+            input_value (str): Base64 text.
 
-    def _validate_binary(self, input_value: str) -> str:
-        """Validates that the input is a non-empty binary string.
+        Returns:
+            str: Space-separated upper-case hex bytes.
 
-        Automatically pads with leading zeros to make length divisible by 8.
+        Raises:
+            ValueError: If the input is not valid Base64.
 
-        Returns the cleaned and padded binary string.
+        Example:
+            >>> Base64().base64_to_hexadecimal('SGk=')
+            '48 69'
         """
-        if not isinstance(input_value, str):
-            raise TypeError("Input must be a string.")
-
-        # Check for empty input value
-        if not input_value:
-            raise ValueError("Input can not be empty.")
-
-        clean_binary = input_value.replace(" ", "")
-
-        # Check to make sure the input consists of only 0 or 1
-        if any (c not in "01" for c in clean_binary):
-            raise ValueError("Binary input must be only 0 or 1.")
-
-        if len(clean_binary) == 0:
-            raise ValueError("Input cannot be empty after removing spaces.")
-
-        if len(clean_binary) % 8 != 0:
-            # The double '% 8' handles the case where 'len % 8 == 0'
-            # then padding_needed = 0, not 8
-            padding_needed = (8 - len(clean_binary) % 8) % 8
-            clean_binary = (
-                clean_binary.zfill(len(clean_binary) + padding_needed)
-            )
-
-        return clean_binary
+        return " ".join(f"{b:02X}" for b in self._decode_b64(input_value)).upper()
 
 
-    def binary_to_ascii(self, input_value: str) -> str:
-        """Converts binary string to ascii representation."""
-        validated_input = self._validate_binary(input_value=input_value)
-        list = []
-        for i in range(0, len(validated_input), 8):
-            list.append(validated_input[i : i + 8])
-        return "".join([chr(int(i, 2)) for i in list])
+    def base64_to_morse_code(self, input_value: str) -> str:
+        """Convert the text that a Base64 string decodes to into Morse
+        code.
 
+        Args:
+            input_value (str): Base64 text.
 
-    def binary_to_base64(self, input_value: str) -> str:
-        """Converts a binary string to base64 string."""
-        binary_string = self._validate_binary(input_value=input_value)
+        Returns:
+            str: Morse code (one space between characters, two between
+                words).
 
-        # Pad binary string so length is multiple of 8
-        padding_length = (8 - len(binary_string) % 8) % 8
-        binary_string += "0" * padding_length
+        Raises:
+            ValueError: If the input is not valid Base64, is not UTF-8
+                text, or contains a character that has no Morse code.
 
-        # Convert binary string to bytes
-        byte_array = bytearray()
-
-        for i in range(0, len(binary_string), 8):
-            byte = binary_string[i : i + 8]
-            byte_array.append(int(byte, 2))
-
-        # Encode to base64
-        return base64.b64encode(byte_array).decode("utf-8")
-
-
-    def binary_to_base32(self, input_value: str) -> str:
-        """Converts a binary string to base32 string."""
-        binary_string = self._validate_binary(input_value=input_value)
-        padding_length = (8 - len(binary_string) % 8) % 8
-        binary_string += "0" * padding_length
-
-        # Convert binary string to bytes
-        byte_array = bytearray()
-
-        for i in range(0, len(binary_string), 8):
-            byte = binary_string[i : i + 8]
-            byte_array.append(int(byte, 2))
-
-        # Encode to Base32
-        return base64.b32encode(byte_array).decode("ascii")
-
-
-    def binary_to_decimal_int(self, input_value: str) -> int:
-        """Converts a binary string to a decimal integer."""
-        binary_string = self._validate_binary(input_value=input_value)
-        binary_string = binary_string.replace(" ", "")
-        return f"{int(binary_string, 2):,}"
-
-
-    def binary_to_decimal_char(self, input_value: str) -> str:
-        """Converts each 8-bit byte chunk into its individual decimal
-        value and returns them as a single space-seperated string.
+        Example:
+            >>> Base64().base64_to_morse_code("SGk=")
+            '.... ..'
         """
-        binary_string = self._validate_binary(input_value=input_value)
-        clean_binary = binary_string.replace(" ", "")
-        binary_bytes = [
-            clean_binary[i : i + 8]
-            for i in range(0, len(clean_binary), 8)
-        ]
-        return " ".join([str(int(b, 2)) for b in binary_bytes])
-
-
-    def binary_to_hexadecimal(self, input_value: str) -> str:
-        """Converts a binary string to a hexadecimal string."""
-        binary_string = self._validate_binary(input_value=input_value)
-        decimal_value = int(binary_string, 2)
-        hex_string = f"{decimal_value:X}"
-        if len(hex_string) % 2 !=0:
-            hex_string = "0" + hex_string
-        return " ".join(
-            hex_string[i : i + 2] for i in range(0, len(hex_string), 2)
+        return self.encode_morse_code(
+            input=self.base64_to_ascii(input_value)
         )
 
 
+    def _validate_binary(self, input_value: str) -> str:
+        """Validate a binary string and return it with all whitespace
+        removed.
+
+        Groups separated by spaces ('01001000 01101001') are accepted.
+        After the whitespace is removed, the text must be non-empty,
+        contain only '0' and '1', and have a length that is a multiple
+        of 8.
+
+        Args:
+            input_value (str): The binary text entered by the user.
+
+        Returns:
+            str: The cleaned string of '0' and '1' characters.
+
+        Raises:
+            TypeError: If the input is not a string.
+            ValueError: If the input is empty, contains characters other
+                than '0' and '1', or its length is not a multiple of 8.
+
+        Example:
+            >>> Binary()._validate_binary('01001000 01101001')
+            '0100100001101001'
+        """
+        if not isinstance(input_value, str):
+            raise TypeError("Input must be a string.")
+        # Remove all whitespace first, so grouped binary is accepted
+        clean_binary = "".join(input_value.split())
+        # Check for empty input value
+        if not clean_binary:
+            raise ValueError("Input can not be empty.")
+        # Check to make sure the input consists of only 0 or 1
+        if any (c not in "01" for c in clean_binary):
+            raise ValueError("Binary input must be only '0' or '1'.")
+        if len(clean_binary) % 8 != 0:
+            raise ValueError(
+                f"Invalid binary length ({len(clean_binary)} bits). The "
+                "total number of bits must be evenly divisible by 8."
+            )
+        return clean_binary
+
+
+    def _to_bytes(self, input_value: str) -> bytes:
+        """Validate a binary string and return the bytes it represents.
+
+        Args:
+            input_value (str): Binary text (see _validate for the accepted format).
+
+        Returns:
+            bytes: One byte for each group of 8 bits.
+
+        Raises:
+            ValueError: If the input is not valid binary text.
+
+        Example:
+            >>> Binary()._to_bytes('01001000 01101001')
+            b'Hi'
+        """
+        clean_binary = self._validate_binary(input=input_value)
+        return bytes(
+            int(clean_binary[i : i + 8], 2)
+            for i in range(0, len(clean_binary), 8)
+        )
+
+
+    def binary_to_ascii(self, input_value: str) -> str:
+        """Convert binary text to a string (the bytes are read as UTF-8).
+
+        Because UTF-8 is used, multi-byte characters decode correctly.
+
+        Args:
+            input_value (str): Binary text.
+
+        Returns:
+            str: The decoded text.
+
+        Raises:
+            ValueError: If the input is not valid binary text, or the
+                bytes are not valid UTF-8 text.
+
+        Example:
+            >>> Binary().binary_to_ascii('01001000 01101001')
+            'Hi'
+        """
+        try:
+            return self._to_bytes(input_value).decode("utf-8")
+        except UnicodeDecodeError as err:
+            raise ValueError("Data is not valid UTF-8 text.") from err
+
+
+    def binary_to_base64(self, input_value: str) -> str:
+        """Convert binary text to Base64.
+
+        Args:
+            input_value (str): Binary text.
+
+        Returns:
+            str: The Base64 encoding of the bytes.
+
+        Raises:
+            ValueError: If the input is not valid binary text.
+
+        Example:
+            >>> Binary().binary_to_base64('01001000 01101001')
+            'SGk='
+        """
+        return base64.b64encode(self._to_bytes(input_value)).decode("utf-8")
+
+
+    def binary_to_base32(self, input_value: str) -> str:
+        """Convert binary text to Base32.
+
+        Args:
+            input_value (str): Binary text.
+
+        Returns:
+            str: The Base32 encoding of the bytes.
+
+        Raises:
+            ValueError: If the input is not valid binary text.
+
+        Example:
+            >>> Binary().binary_to_base32('01001000 01101001')
+            'JBUQ===='
+        """
+        return base64.b32encode(self._to_bytes(input_value)).decode("ascii")
+
+
+    def binary_to_decimal_int(self, input_value: str) -> str:
+        """Convert binary text to one decimal integer, formatted with commas.
+
+        The whole bit string is read as a single unsigned number, most
+        significant bit first.
+
+        Args:
+            input_value (str): Binary text.
+
+        Returns:
+            str: The decimal value with thousands separators.
+
+        Raises:
+            ValueError: If the input is not valid binary text.
+
+        Example:
+            >>> Binary().binary_to_decimal_int('01001000 01101001')
+            '18,537'
+        """
+        clean_binary = self._validate_binary(input_value=input_value)
+        return f"{int(clean_binary, 2):,}"
+
+
+    def binary_to_decimal_char(self, input_value: str) -> str:
+        """Convert each 8-bit group to its own decimal value.
+
+        Args:
+            input_value (str): Binary text.
+
+        Returns:
+            str: Space-separated decimal byte values (0-255).
+
+        Raises:
+            ValueError: If the input is not valid binary text.
+
+        Example:
+            >>> Binary().binary_to_decimal_char('01001000 01101001')
+            '72 105'
+        """
+        return " ".join(str(b) for b in self._to_bytes(input_value))
+
+
+    def binary_to_hexadecimal(self, input_value: str) -> str:
+        """Convert binary text to hexadecimal, one two-digit value per byte.
+
+        Each byte is formatted separately, so leading zero bytes are kept.
+
+        Args:
+            input_value (str): Binary text.
+
+        Returns:
+            str: Space-separated upper-case hex bytes.
+
+        Raises:
+            ValueError: If the input is not valid binary text.
+
+        Example:
+            >>> Binary().binary_to_hexadecimal('0000000001000001')
+            '00 41'
+        """
+        return " ".join(f"{b:02X}" for b in self._to_bytes(input_value))
+
+
     def binary_to_octal(self, input_value: str) -> str:
-        """Converts a binary string to a octal string."""
-        binary_string = self._validate_binary(input_value=input_value)
-        return oct(int(binary_string, 2))[2:]
+        """Convert binary text to one octal number (no prefix).
+
+        The whole bit string is read as a single unsigned number, so leading
+        zeros are not preserved.
+
+        Args:
+            input_value (str): Binary text.
+
+        Returns:
+            str: The octal digits.
+
+        Raises:
+            ValueError: If the input is not valid binary text.
+
+        Example:
+            >>> Binary().binary_to_octal('01001000 01101001')
+            '44151'
+        """
+        clean_binary = self._validate_binary(input=input_value)
+        return oct(int(clean_binary, 2))[2:]
 
 
-    def format_dec_int_input(self, input_value: str) -> int:
-        if "," in input_value:
-            input_value = input_value.replace(",", "")
-        return int(input_value)
+    def format_decimal_int_input(self, input_value: str) -> str:
+        """Turn the text typed by the user into an integer.
+
+        Commas (thousands separators) and surrounding whitespace are removed
+        first.  A leading '+' or '-' is accepted.
+
+        Args:
+            input_value (str): Text such as '1,234' or '-255'.
+
+        Returns:
+            str: The parsed value.
+
+        Raises:
+            ValueError: If the text is not a whole decimal number.
+
+        Example:
+            >>> DecimalInteger().format_input('1,234')
+            1234
+        """
+        cleaned = input_value.replace(",", "").strip()
+        try:
+            return int(cleaned)
+        except ValueError:
+            raise ValueError(
+                f"'{input_value}' is not a whole decimal number."
+            ) from None
 
 
-    def decimal_int_to_binary(self, input_value: int) -> int:
-        """Convert the decimal number to binary number."""
-        input_value = self.format_dec_int_input(input_value=input_value)
+    def decimal_int_to_binary(self, input_value: int) -> str:
+        """Convert an integer to a binary string.
+
+        Negative numbers are shown as a minus sign followed by the binary
+        magnitude (not as two's complement).
+
+        Args:
+            input_value (int): The number to convert.
+
+        Returns:
+            str: The binary digits, with no prefix.
+
+        Example:
+            >>> DecimalInteger().decimal_to_binary(5)
+            '101'
+            >>> DecimalInteger().decimal_to_binary(-5)
+            '-101'
+        """
+        input_value = self.format_decimal_int_input(input_value=input_value)
         return "{0:b}".format(input_value)
 
 
     def decimal_int_to_hexadecimal(self, input_value: str) -> str:
-        """Convert the decimal number to hexadecimal number."""
-        input_value = self.format_dec_int_input(input_value=input_value)
-        hex_str = hex(input_value)[2:]
+        """Convert an integer to hexadecimal, grouped in byte pairs.
+
+        The digits are padded to an even length and split into two-digit
+        pairs.  The result starts with '0x' and a negative number is
+        prefixed with '-'.
+
+        Args:
+            input_value (int): The number to convert.
+
+        Returns:
+            str: For example '0x 04 E7'.
+
+        Example:
+            >>> DecimalInteger().decimal_to_hexadecimal(255)
+            '0x FF'
+            >>> DecimalInteger().decimal_to_hexadecimal(1255)
+            '0x 04 E7'
+            >>> DecimalInteger().decimal_to_hexadecimal(-5)
+            '-0x 05'
+        """
+        sign = "-" if input_value < 0 else ""
+        hex_str = f"{abs(input_value):x}"
         if len(hex_str) % 2 != 0:
             hex_str = "0" + hex_str
         pairs = [hex_str[i : i + 2] for i in range(0, len(hex_str), 2)]
-        return "0x " + " ".join(pairs).upper()
+        return f"{sign}0x " + " ".join(pairs).upper()
 
 
     def decimal_int_to_octal(self, input_value: str) -> str:
-        """Convert the decimal number to octal number."""
-        input_value = self.format_dec_int_input(input_value=input_value)
+        """Convert an integer to an octal string.
+
+        Args:
+            input_value (int): The number to convert.
+
+        Returns:
+            str: The octal digits with a '0o' prefix (and a leading '-'
+                for negative numbers).
+
+        Example:
+            >>> DecimalInteger().decimal_to_octal(8)
+            '0o10'
+        """
+        input_value = self.format_decimal_int_input(input_value=input_value)
         return oct(input_value)
 
 
-    def decimal_str_to_ascii(self, input_value: str) -> str:
+    def _parse_decimal_str(self, input_value: str) -> list:
+        """Split text into a list of integers.
+
+        Numbers may be separated by spaces, commas or both.
+
+        Args:
+            input_value (str): Text such as '72 101, 108'.
+
+        Returns:
+            list: The values as ints.
+
+        Raises:
+            ValueError: If the text is empty or any item is not a whole
+                number.
+
+        Example:
+            >>> DecimalString()._parse('72 101, 108')
+            [72, 101, 108]
+        """
+        tokens = input_value.replace(",", " ").split()
+        if not tokens:
+            raise ValueError("Input can not be empty.")
         try:
-            return "".join(chr(int(c)) for c in input_value.split())
+            return [int(t) for t in tokens]
         except ValueError:
-            self.ui.error(
-                "Error → Please ensure the input only contains "
-                "numbers separated by spaces."
-            )
-        except OverflowError:
-            self.ui.error(
-                "Error → One of the numbers is too large to be a "
-                "valid ascii character."
-            )
+            raise ValueError(
+                "Please ensure the input only contains whole numbers "
+                "separated by spaces."
+            ) from None
+
+
+    def decimal_str_to_ascii(self, input_value: str) -> str:
+        """Convert space-separated character codes to a string.
+
+        Args:
+            input_value (str): Decimal character codes, for example '72 105'.
+
+        Returns:
+            str: The characters, one per code.
+
+        Raises:
+            ValueError: If the input is empty, not numeric, or a code is
+                outside 0-1114111 (the Unicode range).
+
+        Example:
+            >>> DecimalString().decimal_to_ascii('72 105')
+            'Hi'
+        """
+        numbers = self._parse_decimal_str(input_value)
+        for n in numbers:
+            if not 0 <= n <= 0x10FFFF:
+                raise ValueError(
+                    f"{n} is not a valid character code (0 - 1114111)."
+                )
+        return "".join(chr(n) for n in numbers)
 
 
     def decimal_str_to_base64(self, input_value: str) -> str:
-        byte_data = bytes(int(c) for c in input_value.split())
-        return base64.b64encode(byte_data).decode("utf-8")
+        """Convert space-separated byte values to Base64.
+
+        Args:
+            input_value (str): Decimal byte values, for example '72 105'.
+
+        Returns:
+            str: The Base64 encoding of those bytes.
+
+        Raises:
+            ValueError: If the input is empty, not numeric, or a value is
+                outside 0-255.
+
+        Example:
+            >>> DecimalString().decimal_to_base64('72 105')
+            'SGk='
+        """
+        numbers = self._parse_decimal_str(input_value)
+        for n in numbers:
+            if not 0 <= n <= 255:
+                raise ValueError(
+                    f"{n} is not a byte value (0 - 255), so it cannot be "
+                    "Base64 encoded."
+                )
+        return base64.b64encode(bytes(numbers)).decode("utf-8")
+
+
+    def hex_to_big_endian(self, input_value: str) -> str:
+        """Reinterpret a little-endian hex value as big-endian.
+
+        Reverses the byte order (pairs of hex digits).  An odd digit count
+        is padded with a leading zero, which does not change the value,
+        since it must represent whole bytes to have an endianness at all.
+
+        Args:
+            input_value (str): Value to convert to Big Endian value.
+
+        Returns:
+            str: Big endian version of the input_value.
+        """
+        hex_str = self._clean_hex_input(input_value)
+        if len(hex_str) % 2 != 0:
+            hex_str = "0" + hex_str
+        raw = bytes.fromhex(hex_str)
+        return raw[::-1].hex()
 
 
     def _clean_hex_input(self, input_value: str) -> str:
-        hex_str = input_value.strip().lower().replace(" ", "")
-        if hex_str.startswith("0x"):
-            hex_str = hex_str[2:]
+        """Normalise and validate hexadecimal text, returning just the
+        digits.
+
+        Accepted layouts include '48656c6c6f','48 65 6C', '0x48
+        0x65' and '48:65:6c'.  Every '0x' prefix, all whitespace, commas
+        and colons are removed, and the digits are lower-cased.
+
+        Args:
+            input_value (str): The hex text entered by the user.
+
+        Returns:
+            str: Lower-case hex digits only.
+
+        Raises:
+            ValueError: If nothing is left after cleaning, or a character
+                is not a hex digit.
+
+        Example:
+            >>> Hexadecimal().clean_hex_input('0x48 0x65 6C')
+            '48656c'
+        """
+        hex_str = input_value.strip().lower()
+        # 'x' is not a hex digit, so every "0x" is a prefix (also per byte)
+        hex_str = hex_str.replace("0x", "")
+        hex_str = re.sub(r"[\s,:]+", "", hex_str)
+        if not hex_str:
+            raise ValueError("Input can not be empty.")
+        bad = sorted({ch for ch in hex_str if ch not in string.hexdigits})
+        if bad:
+            raise ValueError(
+                "Not valid hexadecimal.  Unexpected: "
+                + " ".join(repr(ch) for ch in bad)
+            )
         return hex_str
+
+
+    def _hex_to_bytes(self, input_value: str) -> bytes:
+        """Clean hex text and return the bytes it represents.
+
+        Args:
+            input_value (str): Hex text (see 'clean_hex_input' for
+                accepted layouts).
+
+        Returns:
+            bytes: The decoded bytes.
+
+        Raises:
+            ValueError: If the text is invalid or has an odd number of digits
+                (two digits are needed per byte).
+
+        Example:
+            >>> Hexadecimal()._to_bytes('48 69')
+            b'Hi'
+        """
+        hex_str = self._clean_hex_input(input_value)
+        if len(hex_str) % 2 != 0:
+            raise ValueError(
+                "Hex input needs an even number of digits (2 per byte)."
+            )
+        return bytes.fromhex(hex_str)
+
+
 
 
     @handle_exceptions
     def hex_to_ascii(self, input_value: str) -> str:
-        """Converts a hexadecimal string to its representation in ascii
-        characters.
+        """Convert hex text to a string (the bytes are read as UTF-8).
+
+        Args:
+            input_value (str): Hex text.
+
+        Returns:
+            str: The decoded text.
+
+        Raises:
+            ValueError: If the hex is invalid, or the bytes are not valid
+                UTF-8 text.
+
+        Example:
+            >>> Hexadecimal().hex_to_ascii('48656c6c6f')
+            'Hello'
         """
-        return bytes.fromhex(
-            self._clean_hex_input(input_value)).decode("utf-8")
+        try:
+            return self._hex_to_bytes(input_value).decode("utf-8")
+        except UnicodeDecodeError as err:
+            raise ValueError("Data is not valid UTF-8 text.") from err
 
 
     @handle_exceptions
     def hex_to_base64(self, input_value: str) -> str:
-        """Converts a hexadecimal string to its base64 representation."""
-        hex_str = self._clean_hex_input(input_value)
-        raw_bytes = bytes.fromhex(hex_str)
-        return base64.b64encode(raw_bytes).decode("utf-8")
+        """Convert hex text to Base64.
+
+        Args:
+            input_value (str): Hex text.
+
+        Returns:
+            str: The Base64 encoding of the bytes.
+
+        Raises:
+            ValueError: If the hex is invalid.
+
+        Example:
+            >>> Hexadecimal().hex_to_base64('48656c6c6f')
+            'SGVsbG8='
+        """
+        return base64.b64encode(self._hex_to_bytes(input_value)).decode("utf-8")
+
+
+    @handle_exceptions
+    def hex_to_base32(self, input_value: str) -> str:
+        """Converts a hexadecimal string to its base32 representation."""
+        return base64.b32encode(self._hex_to_bytes(input_value)).decode("utf-8")
 
 
     @handle_exceptions
     def hex_to_binary(self, input_value: str) -> str:
-        """Converts a hexadecimal string to its binary representation."""
-        hex_str = self._clean_hex_input(input_value)
-        return " ".join(f"{b:08b}" for b in bytes.fromhex(hex_str))
+        """Convert hex text to binary, one 8-bit group per byte.
+
+        Args:
+            input_value (str): Hex text.
+
+        Returns:
+            str: Space-separated 8-bit binary groups.
+
+        Raises:
+            ValueError: If the hex is invalid.
+
+        Example:
+            >>> Hexadecimal().hex_to_binary('48')
+            '01001000'
+        """
+        return " ".join(f"{b:08b}" for b in self._hex_to_bytes(input_value))
 
 
     @handle_exceptions
     def hex_to_decimal(self, input_value: str) -> str:
-        """Converts a hex string to signed and unsigned representations.
+        """Convert hex text to signed and unsigned decimal numbers.
+
+        The whole hex string is read as one number.  The signed value uses
+        two's complement with a width of four bits per hex digit entered,
+        so 'FF' is -1 but '00FF' is 255.  Odd-length hex is allowed here.
 
         Args:
-            hex_str (str): Hex string (e.g. 'FFFF', '0xFF').
+            input_value (str): Hex text, for example 'FFFF' or '0xFF'.
 
         Returns:
-            dict: Contains 'signed' and 'unsigned' representations.
+            dict: '{"Decimal (signed)": str, "Decimal (unsigned)": str}',
+                both formatted with thousands separators.
 
         Raises:
-            ValueError: If input is not valid hexadecimal.
+            ValueError: If the hex text is invalid.
+
+        Example:
+            >>> Hexadecimal().hex_to_decimal('FF')
+            {'Decimal (signed)': '-1', 'Decimal (unsigned)': '255'}
         """
         hex_str = self._clean_hex_input(input_value)
 
-        # Validate all characters are hex digits
-        if any(c not in "0123456789abcdefABCDEF" for c in hex_str):
-            raise ValueError(
-                "Hexadecimal input must contain only 0-9 and A-F."
-            )
-
         unsigned_value = int(hex_str, 16)
         bit_length = len(hex_str) * 4
-
-        # Calculate signed value using two's complement
-        # If highest bit is set, subtract 2^bit_length
         signed_value = unsigned_value
 
         if unsigned_value >= 2 ** (bit_length - 1):
             signed_value -= 2 ** bit_length
 
-        return {
+        decimal_results = {
             "Decimal (signed)": f"{signed_value:,}",
             "Decimal (unsigned)": f"{unsigned_value:,}"
         }
+
+        return decimal_results
 
 
     @handle_exceptions
@@ -582,18 +1201,36 @@ class EncodeDecode:
 
     @handle_exceptions
     def hex_to_morse_code(self, input_value: str) -> str:
-        hex_str = self._clean_hex_input(input_value)
-        return self.encode_morse_code(input_value=hex_str)
+        """Convert the text that a hex string decodes to into Morse code.
+
+        Args:
+            input_value (str): Hex text.
+
+        Returns:
+            str: Morse code (one space between characters, two between
+                words).
+
+        Raises:
+            ValueError: If the hex is invalid, is not UTF-8 text, or
+                contains a character that has no Morse code.
+
+        Example:
+            >>> Hexadecimal().hex_to_morse_code('4869')
+            '.... ..'
+        """
+        return self.encode_morse_code(
+            input=self.hex_to_ascii(input_value)
+        )
 
 
     """Python program to implement Morse Code Translator
 
         VARIABLE KEY
-        "cipher"     → "stores the morse translated form of the english string"
-        "decipher"   → "stores the english translated form of the morse string"
-        "ciphertext" → "stores morse code of a single character"
-        "i"          → "keeps count of the spaces between morse characters"
-        "message"    → "stores the string to be encoded or decoded"
+        "cipher"     => "stores the morse translated form of the english string"
+        "decipher"   => "stores the english translated form of the morse string"
+        "ciphertext" => "stores morse code of a single character"
+        "i"          => "keeps count of the spaces between morse characters"
+        "message"    => "stores the string to be encoded or decoded"
     """
 
     # Dictionary representing the morse code chart
@@ -635,9 +1272,33 @@ class EncodeDecode:
         ' ': '/'
     }
 
+    # Reverse lookup table (morse -> character), built once. The ' ' -> '/'
+    # entry is left out: "/" is handled as a word separator when decoding.
+    REVERSE_MORSE_DICT = {
+        code: char for char, code in MORSE_CODE_DICT.items() if char != ' '
+    }
+
 
     def is_valid_morse(self, input_value: str) -> str:
-        """Validates that the input contains valid morse code characters."""
+        """Check that text contains only characters allowed in Morse input.
+
+        The allowed characters are '.', '-', '/' (word separator) and
+        space.  Empty or whitespace-only text is not valid.  The dots and
+        dashes themselves are not checked against the Morse table.
+
+        Args:
+            input_value (str): The text to check.
+
+        Returns:
+            bool: True if the text is non-empty and uses only allowed
+                characters.
+
+        Example:
+            >>> MorseCode().is_valid_morse('.... ..')
+            True
+            >>> MorseCode().is_valid_morse('abc')
+            False
+        """
         if not input_value or input_value.isspace():
             return False
         allowed_characters = {".", "-", " "}
@@ -648,123 +1309,201 @@ class EncodeDecode:
 
 
     def encode_morse_code(self, input_value: str) -> str:
-        """Conversion from Morse Code value to ascii
+        """Convert text to Morse code.
+
+        Lower-case input is accepted.  Supported characters are A-Z, 0-9
+        and the punctuation in MORSE_CODE_DICT.  Any run of whitespace
+        (spaces, tabs, newlines) is treated as one word break.
 
         Args:
-            str: ascii encoded string
-                One (1) space indicates different character
-                Two (2) spaces indicates different word
+            input_value (str): The text to encode.
 
         Returns:
-            str: Morse Code string to convert
+            str: Morse code with one space between characters and two
+                spaces between words.
+
+        Raises:
+            ValueError: If the text contains a character that has no Morse
+                code.  The message lists the unsupported characters.
+
+        Example:
+            >>> MorseCode().encode_morse_code('SOS')
+            '... --- ...'
+            >>> MorseCode().encode_morse_code('HI THERE')
+            '.... ..  - .... . .-. .'
         """
-        cipher = ""
-        input_value = input_value.upper()
-        for letter in input_value:
-            if letter != " ":
-                # Looks up the dictionary and adds the corresponding morse code
-                # along with a space to separate morse codes for different
-                # characters
-                cipher += f"{self.MORSE_CODE_DICT[letter] + ' '}"
-            else:
-                cipher += " "
-        return cipher
+        unsupported = sorted(
+            {ch for ch in input_value.upper() if not ch.isspace()
+            and ch not in self.MORSE_CODE_DICT}
+        )
+        if unsupported:
+            raise ValueError(
+                "No Morse code for: " + " ".join(repr(ch) for ch in unsupported)
+            )
+
+        # str.split() with no argument also absorbs tabs/newlines/multiple
+        # spaces, so every word boundary is encoded the same way.
+        words = input.upper().split()
+        return "  ".join(
+            " ".join(self.MORSE_CODE_DICT[ch] for ch in word)
+            for word in words
+        )
 
 
     def decode_morse_code(self, input_value: str) -> str:
-        """Conversion from Morse Code value to ascii.
+        """Convert Morse code to text.
+
+        One space separates characters.  Two or more spaces, or a '/',
+        separate words. Leading and trailing spaces are ignored.
 
         Args:
-            str: Morse code string to convert
+            input_value (str): Morse code using '.', '-', '/' and spaces.
 
         Returns:
-            str: ascii encoded string
+            str: The decoded text (upper-case letters).
+
+        Raises:
+            ValueError: If the input is empty, contains other characters,
+                or contains a dot-dash sequence that is not in the Morse
+                table (the message names it).
+
+        Example:
+            >>> MorseCode().decode_morse_code('.... ..  .-')
+            'HI A'
+            >>> MorseCode().decode_morse_code('.... .. / .-')
+            'HI A'
         """
         # Extra space added at the end to access the last morse code
-        if self.is_valid_morse(input_value=input_value):
-            input_value += " "
-            decipher = ""
-            ciphertext = ""
-            for entry in input_value:
-                # Checks for space
-                if (entry != " "):
-                    # Counter to keep track of space
-                    i = 0
-                    # Storing morse code of a single character
-                    ciphertext += entry
-                # In case of space
-                else:
-                    # If i = 1 that indicates a new character
-                    i += 1
-                    # If i = 2 that indicates a new word
-                    if i == 2 :
-                        # Adding space to separate words
-                        decipher += " "
-                    else:
-                        # Accessing the keys using their values
-                        # (reverse of encryption)
-                        decipher += list(
-                            self.MORSE_CODE_DICT.keys())[list(
-                                self.MORSE_CODE_DICT.values()
-                                ).index(ciphertext)]
-                        ciphertext = ""
-            return decipher
-        else:
-            self.ui.error(
-                "The data containes not valid morse code characters."
-                "Check the data and try again."
+        if not self.is_valid_morse(input_value):
+            raise ValueError(
+                "Morse code input must be non-empty and contain only "
+                "'.', '-', '/' and spaces."
             )
+
+        # Treat "/" as a word separator by turning it into a double space
+        text = input_value.strip().replace("/", "  ")
+
+        words = []
+        for word in re.split(r" {2,}", text):
+            letters = []
+            for code in word.split():
+                if code not in self.REVERSE_MORSE_DICT:
+                    raise ValueError(f"Unrecognised Morse sequence: '{code}'")
+                letters.append(self.REVERSE_MORSE_DICT[code])
+            words.append("".join(letters))
+        return " ".join(w for w in words if w)
+
+
+    def _parse_octal(self, input_value: str) -> list:
+        """Split octal text into a list of integers.
+
+        Numbers may be separated by spaces, commas or both, and may start
+        with '0o'.
+
+        Args:
+            input_value (str): Text such as '155 151'.
+
+        Returns:
+            list: The values as ints.
+
+        Raises:
+            ValueError: If the text is empty or any item contains a digit
+                other than 0-7.
+
+        Example:
+            >>> Octal()._parse("155 0o151")
+            [109, 105]
+        """
+        tokens = input_value.replace(",", " ").split()
+        if not tokens:
+            raise ValueError("Input can not be empty.")
+        values = []
+        for token in tokens:
+            digits = token[2:] if token.lower().startswith("0o") else token
+            if not digits or any(ch not in "01234567" for ch in digits):
+                raise ValueError(
+                    f"'{token}' is not a valid octal number (digits 0-7 only)."
+                )
+            values.append(int(digits, 8))
+        return values
 
 
     def octal_to_binary(self, input_value: str) -> str:
-        """Converts an octal string to binary.
+        """Convert space-separated octal numbers to binary.
+
+        Each number becomes its own binary group, padded to at least 8 bits.
 
         Args:
-            input_string: A string of octal numbers.
+            input_value (str): Octal numbers, for example '155 151'.
 
         Returns:
-            The binary equivalent of the octal numbers.
+            str: Space-separated binary groups (groups of eight).
+
+        Raises:
+            ValueError: If the input is empty or not valid octal.
+
+        Example:
+            >>> Octal().octal_to_binary('155 151')
+            '01101101 01101001'
         """
-        octal_list = input_value.split()
-        binary_results = []
-        for n in octal_list:
-            # Convert octal string to decimal integer
-            decimal_val = int(n, 8)
-            # Convert decimal to binary
-            # [2:] removes the '0b' prefix, zfill(8) ensures 8-bit padding
-            binary_val = bin(decimal_val)[2:].zfill(8)
-            binary_results.append(binary_val)
-        return " ".join(binary_results)
+        return " ".join(bin(n)[2:].zfill(8) for n in self._parse_octal(input_value))
 
 
     def octal_to_decimal(self, input_value: str) -> str:
-        """Converts an octal string to a decimal integer.
+        """Convert space-separated octal numbers to decimal.
 
         Args:
-            input_string: A string of octal numbers.
+            input_value (str): Octal numbers, for example '155 151'.
 
         Returns:
-            The decimal equivalent of the octal numbers.
+            str: Space-separated decimal values.
+
+        Raises:
+            ValueError: If the input is empty or not valid octal.
+
+        Example:
+            >>> Octal().octal_to_decimal('155 151')
+            '109 105'
         """
-        decimal_vals = [int(num, 8) for num in input_value.split()]
-        return " ".join(map(str, decimal_vals))
+        return " ".join(str(n) for n in self._parse_octal(input_value))
 
 
     def octal_to_hexadecimal(self, input_value: str) -> str:
-        """Converts an octal string to hexadecimal.
+        """Convert space-separated octal numbers to hexadecimal.
+
+        Each value is shown as upper-case hex, padded to at least two digits.
 
         Args:
-            input_string: A string of octal numbers.
+            input_value (str): Octal numbers, for example '155 151'.
 
         Returns:
-            The hexadecimal representation of the octal numbers.
+            str: Space-separated hex values.  The output is padded to two
+                digits (e.g., '08', not just '8').
+
+        Raises:
+            ValueError: If the input is empty or not valid octal.
+
+        Example:
+            >>> Octal().octal_to_hexadecimal('155 151')
+            '6D 69'
+            >>> Octal().octal_to_hexadecimal('10')
+            '08'
         """
-        octal_list = input_value.split()
-        hex_number = [hex(int(num, 8))[2:].upper() for num in octal_list]
-        return " ".join(hex_number)
+        return " ".join(f"{n:02X}" for n in self._parse_octal(input_value))
 
 
     def get_cipher_shift_value(self) -> int:
+        """Prompt the user for the number of places to shift.
+
+        IntPrompt keeps asking until a whole number is entered.  Negative
+        numbers and numbers larger than 26 are allowed.
+
+        Args:
+            None
+
+        Returns:
+            int: The shift value.
+        """
         n: int = self.ui.prompt(
             "Enter a numeric value for the shift you want to use"
         )

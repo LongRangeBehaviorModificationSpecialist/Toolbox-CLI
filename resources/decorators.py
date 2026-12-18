@@ -92,7 +92,7 @@ def handle_exceptions(
                     if hasattr(ui, "error"):
                         ui.error(error_msg)
                     elif hasattr(ui, "info"):
-                        ui.info(f"Error in {func_name} → {err}")
+                        ui.info(f"Error in {func_name} => {err}")
 
                 # Return or raise
                 if raise_on_error:
@@ -103,16 +103,16 @@ def handle_exceptions(
                 # Catch-all for unexpected errors
                 error_msg = (
                     f"Unexpected error in '{func_name}' "
-                    f"(module: {module_name}) → {err}"
+                    f"(module: {module_name}) => {err}"
                 )
-                logging.critical(f"[{func_name}] → {error_msg}")
+                logging.critical(f"[{func_name}] => {error_msg}")
 
                 if ui and not silent:
                     if hasattr(ui, "error"):
                         ui.error(error_msg)
                     elif hasattr(ui, "info"):
                         ui.info(
-                            f"[bold]CRITICAL ERROR[/bold] → {err}"
+                            f"[bold]CRITICAL ERROR[/bold] => {err}"
                         )
 
                 if raise_on_error:
@@ -146,11 +146,11 @@ def _extract_context(args: Tuple, func_name: str) -> dict:
 
 
 def _format_error_message(
-    error_type: str,
-    func_name: str,
-    module_name: str,
-    context: dict,
-    original_error: Exception,
+        error_type: str,
+        func_name: str,
+        module_name: str,
+        context: dict,
+        original_error: Exception,
 ) -> str:
     """Format error message consistently across the framework."""
     preview = context.get("first_arg_preview", "Unknown Input")
@@ -158,22 +158,22 @@ def _format_error_message(
     if error_type == "ValueError":
         return (
             f"[{func_name}] Invalid input '{preview}' caused ValueError in "
-            f"'{module_name}::{func_name}' → {original_error}"
+            f"'{module_name}::{func_name}' => {original_error}"
         )
     elif error_type == "TypeError":
         return (
             f"[{func_name}] Type mismatch with '{preview}' caused TypeError in "
-            f"'{module_name}::{func_name}' → {original_error}"
+            f"'{module_name}::{func_name}' => {original_error}"
         )
     elif error_type == "AttributeError":
         return (
             f"[{func_name}] Missing attribute in '{module_name}::{func_name}' "
-            f" → {original_error}"
+            f" => {original_error}"
         )
     elif error_type == "UnicodeDecodeError":
         return (
             f"[{func_name}] Binary data cannot be decoded in "
-            f"'{module_name}::{func_name}' → {original_error}"
+            f"'{module_name}::{func_name}' => {original_error}"
         )
     elif error_type == "KeyboardInterrupt":
         return f"[{func_name}] Program interrupted by user (Ctrl+C)..."
@@ -181,6 +181,6 @@ def _format_error_message(
         return f"[{func_name}] An EOFError was received"
     else:
         return (
-            f"[{func_name}] Error in '{module_name}::{func_name}' → "
+            f"[{func_name}] Error in '{module_name}::{func_name}' => "
             f"{original_error}"
         )

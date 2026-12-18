@@ -107,7 +107,7 @@ class KEY:
             salt_path.write_bytes(salt)
             logger.info(f"Salt file saved as [ '{salt_path}' ]")
             self.ui.info(
-                f"Salt filed saved as → [bright_blue][i]{salt_path}[/i][/blue]"
+                f"Salt filed saved as => [bright_blue][i]{salt_path}[/i][/blue]"
             )
         else:
             key = Fernet.generate_key()
@@ -130,11 +130,11 @@ class KEY:
 
             self.ui.success("Key file created successfully")
             self.ui.info(
-                f"Key file saved as → "
+                f"Key file saved as => "
                 f"[bright_blue][i]{key_file_dir}\{full_key_path.name}"
             )
             self.ui.info(
-                "Key file hash value (SHA256) → "
+                "Key file hash value (SHA256) => "
                 f"[bright_blue][i]{key_file_hash_value}"
             )
 
@@ -160,10 +160,10 @@ class KEY:
             return full_key_path
 
         except IOError as err:
-            self.ui.error(f"Failed to write key data to file → {err}")
-            logger.error(f"IOError: Failed to write key data to file → {err}")
+            self.ui.error(f"Failed to write key data to file => {err}")
+            logger.error(f"IOError: Failed to write key data to file => {err}")
             raise RuntimeError(
-                f"Failed to write key data to file → {err}"
+                f"Failed to write key data to file => {err}"
             ) from err
 
 
@@ -257,18 +257,18 @@ class KEY:
 
         if not target_path.is_file():
             Utils.print_not_file_error(self, target_file=target_path)
-            raise FileNotFoundError(f"Invalid target file → {target_path}")
+            raise FileNotFoundError(f"Invalid target file => {target_path}")
 
         if not Utils.verify_file_access(self, target_file=target_path):
             raise PermissionError(
-                f"Access denied for target file → {target_path}"
+                f"Access denied for target file => {target_path}"
             )
 
         if not key_path.is_file():
-            self.ui.warning(f"Key file not found → {key_path}")
-            logger.error(f"Key file was not found → {key_path}")
+            self.ui.warning(f"Key file not found => {key_path}")
+            logger.error(f"Key file was not found => {key_path}")
             raise FileNotFoundError(
-                f"Invalid .key file path → {key_path}"
+                f"Invalid .key file path => {key_path}"
             )
 
         # Prevent self-encryption guard
@@ -278,7 +278,7 @@ class KEY:
             raise ValueError("Cannot encrypt or decrypt the active key file.")
 
         try:
-            self.ui.info(f"Reading file → {target_path.name}")
+            self.ui.info(f"Reading file => {target_path.name}")
 
             file_data = target_path.read_bytes()
 
@@ -305,7 +305,7 @@ class KEY:
             output_path.write_bytes(processed_data)
 
             self.ui.success(
-                f"{action.capitalize()}ed {target_path.name}  →  "
+                f"{action.capitalize()}ed {target_path.name}  =>  "
                 f"{output_path.name}"
             )
 
@@ -318,7 +318,7 @@ class KEY:
             raise
         except OSError as err:
             failed_msg = (
-                f"I/O failure processing file {target_path.name} → {err}"
+                f"I/O failure processing file {target_path.name} => {err}"
             )
             self.ui.error(f"{failed_msg}")
             raise RuntimeError(f"{failed_msg}") from err
@@ -385,7 +385,7 @@ class KEY:
                 ]
         except Exception as err:
             self.ui.error(
-                f"Failed to retrieve files from {target_dir} → {err}"
+                f"Failed to retrieve files from {target_dir} => {err}"
             )
             return []
 
@@ -406,7 +406,7 @@ class KEY:
                 successful_files.append(processed_path)
             except Exception as err:
                 self.ui.error(
-                    f"Error during {action}ing {file_path.name} → {err}"
+                    f"Error during {action}ing {file_path.name} => {err}"
                 )
                 failed_files.append(file_path)
 

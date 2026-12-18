@@ -171,7 +171,7 @@ class Utils:
         """
         # Log at START of important operations
         logger.info(
-            f"Deriving key from password (length → "
+            f"Deriving key from password (length => "
             f"{len(password) if isinstance(password, str) else len(bytes(password))} characters)"
         )
         # If a string gets passed, encode it; otherwise use raw buffer
@@ -187,11 +187,11 @@ class Utils:
         key = hash_secret_raw(
             secret=pwd_buffer,
             salt=salt,
-            time_cost=3,           # Number of iterations
-            memory_cost=65536,     # 64 MB memory requirement
-            parallelism=4,         # Utilize 4 threads
-            hash_len=32,           # 256-bit key for Fernet
-            type=Type.ID,          # Argon2id (hybrid side-channel resistance)
+            time_cost=3,         # Number of iterations
+            memory_cost=65536,   # 64 MB memory requirement
+            parallelism=4,       # Utilize 4 threads
+            hash_len=32,         # 256-bit key for Fernet
+            type=Type.ID,        # Argon2id (hybrid side-channel resistance)
         )
 
         # kdf = Scrypt(salt=salt, length=32, n=2**17, r=8, p=1)
@@ -298,7 +298,7 @@ class Utils:
 
         # Show default location clearly in the prompt
         prompt_display = (
-            f"{base_prompt} [dim](current → [i]{default_dir}[/i])"
+            f"{base_prompt} [dim](current => [i]{default_dir}[/i])"
         )
 
         # Ask user for input
@@ -310,15 +310,15 @@ class Utils:
         if not output_input or output_input.strip("\"'") == "":
             output_path = Path(default_dir)
             self.ui.info(
-                f"Using same directory → [bright_blue][i]{output_path}"
+                f"Using same directory => [bright_blue][i]{output_path}"
                 )
         else:
             output_path = Path(output_input).resolve()
-            self.ui.info(f"Output directory → {output_path}")
+            self.ui.info(f"Output directory => {output_path}")
 
         # Ensure output directory exists
         if not output_path.exists():
-            msg = f"Creating output directory → '{output_path}'"
+            msg = f"Creating output directory => '{output_path}'"
             self.ui.info(msg)
             logger.info(msg)
             try:
@@ -328,7 +328,7 @@ class Utils:
                 logger.info(dir_made_msg)
             except Exception as err:
                 failed_make_dir_msg = (
-                    f"Failed to create output folder '{output_path}' → '{err}'"
+                    f"Failed to create output folder '{output_path}' => '{err}'"
                 )
                 self.ui.error(failed_make_dir_msg)
                 logger.error(failed_make_dir_msg)
@@ -506,7 +506,7 @@ class Utils:
         ) -> str:
         return self.ui.success(
             "Action successful. "
-            f"[grey74]The '{text}' file was saved as → '{file_name}'"
+            f"[grey74]The '{text}' file was saved as => '{file_name}'"
         )
 
 
@@ -546,7 +546,7 @@ class Utils:
 
     def print_not_file_error(self, target_file: Path) -> str:
         return self.ui.error(
-            f"Validation for {target_file.name} failed → the file does not "
+            f"Validation for {target_file.name} failed => the file does not "
             "exist or is not a file"
         )
 
@@ -564,7 +564,7 @@ class Utils:
         if not os.access(target_path, os.R_OK):
             self.ui.error(
                 f"The current user does not have permission to access the "
-                f"file → {target_path.name}"
+                f"file => {target_path.name}"
             )
             logger.warning(f"The user did not have valid file permissions")
             return False
@@ -588,12 +588,12 @@ class Utils:
         path = Path(target_dir).resolve()
 
         if not path.exists():
-            msg = f"Directory not found → '{path}'"
+            msg = f"Directory not found => '{path}'"
             self.ui.error(msg)
             raise FileNotFoundError(msg)
 
         if not path.is_dir():
-            msg = f"Expected a directory, but found a file → '{path}'"
+            msg = f"Expected a directory, but found a file => '{path}'"
             self.ui.error(msg)
             raise NotADirectoryError(msg)
 
@@ -686,9 +686,9 @@ class Utils:
 
         if not email_address or "@" not in email_address:
             self.ui.warning(
-                f"Invalid or missing email address provided → {email_address}"
+                f"Invalid or missing email address provided => {email_address}"
             )
             raise ValueError(
-                f"Invalid or missing email address provided → {email_address}"
+                f"Invalid or missing email address provided => {email_address}"
             )
         return email_address

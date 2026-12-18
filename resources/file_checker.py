@@ -84,12 +84,13 @@ class FileTypeValidator:
                 module_dir,
                 "\\resources\\signatures_config.json"
             )
-            self.ui.success(f"'config_path' → {config_path}")
+            self.ui.success(f"'config_path' => {config_path}")
             self.load_config(config_path)
 
         if self.config_path:
             self.load_config(self.config_path)
             logger.info(f"Configuration file loaded from '{config_path}'")
+
 
     # --- Config file handling
     def load_config(self, config_path: Path | str) -> None:
@@ -131,7 +132,7 @@ class FileTypeValidator:
             self.ui.info(f"Edit it to add custom signatures, then re-run.")
             return
 
-        logger.info(f"Configuration file located at → {config_path}")
+        logger.info(f"Configuration file located at => {config_path}")
 
         with open(config_path, "r", encoding="utf-8") as f:
             logger.info(f"Reading configuration file...")
@@ -151,7 +152,7 @@ class FileTypeValidator:
                 hex_list = hex_value
             else:
                 skip_msg = (
-                    f"Warning: skipping '{ext}' → value must be a string or "
+                    f"Warning: skipping '{ext}' => value must be a string or "
                     "list of strings"
                 )
                 self.ui.warning(skip_msg)
@@ -164,7 +165,7 @@ class FileTypeValidator:
                 if not isinstance(hs, str):
                     warn_msg = (
                         f"Warning: skipping non-string entry for "
-                        f"'{ext}' → '{hs!r}'"
+                        f"'{ext}' => '{hs!r}'"
                     )
                     self.ui.warning(warn_msg)
                     logger.warning(warn_msg)
@@ -174,7 +175,7 @@ class FileTypeValidator:
                 except ValueError as err:
                     ve_msg = (
                         f"Warning: skipping invalid signature for "
-                        f"'{ext}' → '{err}'"
+                        f"'{ext}' => '{err}'"
                     )
                     self.ui.warning(ve_msg)
                     logger.warning(ve_msg)
@@ -197,6 +198,7 @@ class FileTypeValidator:
         )
         self.ui.info(load_msg)
         logger.info(load_msg)
+
 
     @staticmethod
     def _create_config_template(path: Path | str) -> None:
@@ -228,6 +230,7 @@ class FileTypeValidator:
         os.makedirs(directory, exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             json.dump(template, f, indent=4)
+
 
     @staticmethod
     def _parse_hex(hex_str: str) -> bytes:
@@ -262,11 +265,12 @@ class FileTypeValidator:
         # Space-separated or contiguous hex
         cleaned = hex_str.replace(" ", "").replace("\t", "")
         if len(cleaned) % 2 != 0:
-            raise ValueError(f"Odd number of hex digits → '{hex_str}'")
+            raise ValueError(f"Odd number of hex digits => '{hex_str}'")
         try:
             return bytes.fromhex(cleaned)
         except ValueError:
-            raise ValueError(f"Invalid hex string → '{hex_str}'")
+            raise ValueError(f"Invalid hex string => '{hex_str}'")
+
 
     # --- Signature checking
     def get_file_signature(
@@ -287,6 +291,7 @@ class FileTypeValidator:
         with open(filepath, 'rb') as f:
             return f.read(num_bytes)
 
+
     def get_extension(self, filepath: Path | str) -> str:
         """Get file extension including the dot, lowercase.
 
@@ -298,6 +303,7 @@ class FileTypeValidator:
         """
         _, ext = os.path.splitext(filepath)
         return ext.lower()
+
 
     def find_matching_signature(self, header_bytes: bytes) -> List[str]:
         """Find which file signature(s) match the provided bytes.
@@ -327,8 +333,8 @@ class FileTypeValidator:
                 if header_bytes.startswith(sig):
                     matches.append(ext)
                     break
-
         return matches
+
 
     def validate_file_type(
             self,
@@ -339,14 +345,14 @@ class FileTypeValidator:
         signature.
         """
         if not os.path.exists(filepath):
-            raise FileNotFoundError(f"File not found → '{filepath}'")
+            raise FileNotFoundError(f"File not found => '{filepath}'")
 
         claimed_ext = self.get_extension(filepath)
 
         try:
             header_bytes = self.get_file_signature(filepath)
         except IOError as err:
-            raise IOError(f"Cannot read file: '{filepath}' → '{str(err)}'")
+            raise IOError(f"Cannot read file: '{filepath}' => '{str(err)}'")
 
         if not header_bytes:
             return (False, [], claimed_ext)
@@ -392,6 +398,7 @@ class FileCheckRunner:
         self.ui = ui or RichUIHandler(get_time=get_time)
         self.validator = validator or FileTypeValidator()
 
+
     # --- Interactive prompts
     @staticmethod
     def _prompt_yes_no(prompt: str, default: Optional[bool] = None) -> bool:
@@ -405,6 +412,7 @@ class FileCheckRunner:
             if raw in ("n", "no"):
                 return False
             print("Please enter 'y' or 'n'")
+
 
     def scan_single_file(self, file_path: Path | str) -> dict:
         """Scan one file and return a result dictionary."""
@@ -437,6 +445,7 @@ class FileCheckRunner:
             result["error"] = str(err)
 
         return result
+
 
     def scan_files_parallel(
             self,
@@ -506,6 +515,7 @@ class FileCheckRunner:
 
         return [r for r in results if r is not None]
 
+
     def scan_directory(
             self,
             dir_path: Path | str,
@@ -529,7 +539,7 @@ class FileCheckRunner:
                 entries = os.listdir(target_dir)
             except PermissionError as err:
                 self.ui.error(
-                    f"Cannot access directory '{target_dir}' → '{err}'"
+                    f"Cannot access directory '{target_dir}' => '{err}'"
                 )
                 return []
 
@@ -550,6 +560,7 @@ class FileCheckRunner:
         )
 
         return self.scan_files_parallel(file_paths, progress=progress)
+
 
     def run_file_checker(self, type: str, progress: bool = True) -> List[dict]:
         """Main entry point: prompt user, scan, report."""
@@ -581,6 +592,7 @@ class FileCheckRunner:
 
         return results
 
+
     # --- Reporting
     def print_report(self, results: List[dict]) -> None:
         """Print a readable summary of all checked files."""
@@ -598,7 +610,7 @@ class FileCheckRunner:
 
             if r["error"]:
                 self.ui.error(
-                    f"ERROR → ({r['error']})\n"
+                    f"ERROR => ({r['error']})\n"
                     f"{' ' * 39}{rel_path}"
                 )
                 continue
@@ -620,13 +632,13 @@ class FileCheckRunner:
                 detected_display = f"[{', '.join(detected_list)}]"
 
             if r["valid"]:
-                self.ui.success(f"MATCH    → \"{rel_path}\"")
+                self.ui.success(f"MATCH    => \"{rel_path}\"")
             else:
                 self.ui.warning(
-                    f"MISMATCH → \"{rel_path}\"\n"
-                    f"{' ' * 38}Actual/detected file type → "
+                    f"MISMATCH => \"{rel_path}\"\n"
+                    f"{' ' * 38}Actual/detected file type => "
                     f"[b]{detected_display}[/b]\n"
-                    f"{' ' * 38}Current file extension → "
+                    f"{' ' * 38}Current file extension => "
                     f"[b]{claimed_display}[/b]"
                 )
 
@@ -674,6 +686,7 @@ class FileCheckRunner:
                     output_path=csv_file,
                 )
 
+
     def export_csv(
             self,
             results: List[dict],
@@ -703,4 +716,4 @@ class FileCheckRunner:
                     r["claimed_ext"],
                     r["error"] or "",
                 ])
-        self.ui.success(f"Results exported to → {output_path}")
+        self.ui.success(f"Results exported to => {output_path}")

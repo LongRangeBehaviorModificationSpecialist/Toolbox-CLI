@@ -100,8 +100,8 @@ class XOR:
     ) -> str:
         """XOR encrypts or decrypts a text string.
 
-        For encryption: plaintext → XOR → Base64-encoded output
-        For decryption: Base64-encoded input → XOR → plaintext
+        For encryption: plaintext => XOR => Base64-encoded output
+        For decryption: Base64-encoded input => XOR => plaintext
 
         Args:
             message: The text to process (plaintext for encrypt, Base64
@@ -126,7 +126,7 @@ class XOR:
 
         try:
             if action == "encrypt":
-                # Plaintext → UTF-8 bytes → XOR → Base64
+                # Plaintext => UTF-8 bytes => XOR => Base64
                 message_bytes = message.encode("utf-8")
                 # Fast byte-level XOR processing
                 processed_bytes = self._xor_bytes(message_bytes, xor_key)
@@ -134,7 +134,7 @@ class XOR:
                 processed_data = base64.b64encode(
                     processed_bytes).decode("ascii")
             else:
-                # Base64 → decode → XOR → UTF-8 plaintext
+                # Base64 => decode => XOR => UTF-8 plaintext
                 try:
                     decoded_bytes = base64.b64decode(message, validate=True)
                 except (base64.binascii.Error, ValueError) as err:
@@ -148,15 +148,15 @@ class XOR:
                     processed_data = processed_bytes.decode("utf-8")
                 except UnicodeDecodeError as err:
                     raise ValueError(
-                        "Decryption produced invalid text → wrong key or "
-                        f"corrupted data → {err}"
+                        "Decryption produced invalid text => wrong key or "
+                        f"corrupted data => {err}"
                     ) from err
 
         except ValueError:
             raise
         except Exception as err:
-            self.ui.error(f"An error during {action}ion → {err}")
-            raise RuntimeError(f"Error during {action}ion → {err}") from err
+            self.ui.error(f"An error during {action}ion => {err}")
+            raise RuntimeError(f"Error during {action}ion => {err}") from err
 
         save_output = self.ui.confirm(
             f"Do you want to save the {action}ed message to a file?"
@@ -179,12 +179,12 @@ class XOR:
                     f.write(processed_data)
 
                 self.ui.success(
-                    f"{action.capitalize()}ed message saved to → {output_file}"
+                    f"{action.capitalize()}ed message saved to => {output_file}"
                 )
 
             except Exception as err:
                 msg = (
-                    f"Could not write processed message to {output_file} → "
+                    f"Could not write processed message to {output_file} => "
                     f"{err}"
                 )
                 self.ui.error(msg)
@@ -192,7 +192,7 @@ class XOR:
 
         else:
             msg = (
-                f"Action successful. [grey74]The {action}ed message is → "
+                f"Action successful. [grey74]The {action}ed message is => "
                 f"[bright_blue]'{processed_data}'"
             )
             self.ui.success(msg)
