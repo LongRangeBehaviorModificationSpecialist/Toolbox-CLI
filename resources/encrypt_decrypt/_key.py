@@ -13,7 +13,8 @@ from typing import List, Literal
 from .. import console, install
 from config.log_config import get_logger
 from resources.vars import ENCRYPTED_EXT_LIST
-from utils import Utils, UIHandlerProtocol, RichUIHandler, get_time
+import utils
+from utils import UIHandlerProtocol, RichUIHandler, get_time
 
 HAS_CRYPTO = False
 try:
@@ -35,6 +36,7 @@ install()
 class KEY:
 
     def __init__(self, ui: UIHandlerProtocol | None = None) -> None:
+        """Use the given UI handler, or create a Rich one."""
         self.ui = ui or RichUIHandler(get_time=get_time)
 
 
@@ -69,14 +71,14 @@ class KEY:
         )
         key_file_dir = key_file_dir.resolve()
 
-        logger.info(f"The key file directory was input as [ '{key_file_dir}' ]")
+        logger.info(f"The key file directory was input as '{key_file_dir}'.")
 
         key_file_name = self.ui.prompt(
             "Enter a name for the key file (w/o file extension)"
         ).strip()
 
         logger.info(
-            f"The key file name was entered as [ '{key_file_name}' ]"
+            f"The key file name was entered as '{key_file_name}'."
         )
 
         # Ensure target directory exists before writing
@@ -84,7 +86,7 @@ class KEY:
 
         dt = datetime.now().strftime("%Y-%m-%d_%H%M%S")
         full_key_path = key_file_dir / f"{dt}_{key_file_name}.key"
-        logger.info(f"Full path to the .key file is [ '{full_key_path}' ]")
+        logger.info(f"Full path to the .key file is '{full_key_path}'.")
 
         use_password = self.ui.confirm(
             "Do you want to use a password to derive the key ('N' will "
@@ -92,20 +94,20 @@ class KEY:
         )
 
         if use_password:
-            password = Utils.get_confirmed_password(self)
+            password = utils.get_confirmed_password(self.ui)
             # Generate random salt and save it alongside the key
             salt = secrets.token_bytes(16)
-            logger.info("Salt generated for Argon2id key derivation")
+            logger.info("Salt generated for Argon2id key derivation.")
 
             key = base64.urlsafe_b64encode(
-                Utils._derive_key(self, password, salt)
+                utils._derive_key(password, salt)
             )
 
-            logger.info("Key derived successfully using Argon2id")
+            logger.info("Key derived successfully using Argon2id.")
 
-            salt_path =full_key_path.with_suffix("salt")
+            salt_path =full_key_path.with_suffix(".salt")
             salt_path.write_bytes(salt)
-            logger.info(f"Salt file saved as [ '{salt_path}' ]")
+            logger.info(f"Salt file saved as '{salt_path}'.")
             self.ui.info(
                 f"Salt filed saved as => [bright_blue][i]{salt_path}[/i][/blue]"
             )
@@ -113,10 +115,8 @@ class KEY:
             key = Fernet.generate_key()
             logger.info(
                 "The key was generated successfully using the "
-                "'Fernet.generate_key()' method"
+                "'Fernet.generate_key()' method."
             )
-
-        logger.info(f"Key value is [ {key} ]")
 
         try:
             full_key_path.write_bytes(key)
@@ -125,7 +125,7 @@ class KEY:
             key_file_hash_value = hashlib.sha256(key).hexdigest().upper()
             logger.info(
                 f"Key file hash value was calculated to be "
-                f"[ '{key_file_hash_value}' ]"
+                f"'{key_file_hash_value}'."
             )
 
             self.ui.success("Key file created successfully")
@@ -144,9 +144,8 @@ class KEY:
 
             if make_key_verify_file:
                 key_file_hash_file = full_key_path.with_suffix(".key.sha256")
-                log_content = Utils.format_key_file_log(
-                    self,
-                    timestamp= Utils.get_date_time(self, format="display"),
+                log_content = utils.format_key_file_log(
+                    timestamp= utils.get_date_time(format="display"),
                     key_path=full_key_path,
                     hash_value=key_file_hash_value,
                 )
@@ -155,36 +154,43 @@ class KEY:
                 self.ui.info(
                     f"{key_verify_msg}[bright_blue][i]{key_file_hash_file}"
                 )
-                logger.info(f"{key_verify_msg} [ '{key_file_hash_file}' ]")
+                logger.info(f"{key_verify_msg} '{key_file_hash_file}'.")
 
             return full_key_path
 
         except IOError as err:
-            self.ui.error(f"Failed to write key data to file => {err}")
-            logger.error(f"IOError: Failed to write key data to file => {err}")
+            self.ui.error(f"Failed to write key data to file => {err}.")
+            logger.error(f"IOError: Failed to write key data to file => {err}.")
             raise RuntimeError(
-                f"Failed to write key data to file => {err}"
+                f"Failed to write key data to file => {err}."
             ) from err
 
 
     def get_existing_key_file_path(self) -> Path:
         """Prompts for a key file path and loop-validates its existence."""
-        return self.ui.prompt(
-            "Enter the path of the .key file to use"
-        ).strip("\"'")
+        return utils.get_file_path(
+            self.ui, "Enter the path of the .key file to use"
+        )
 
 
     def _handle_key_process_file(self, action: str) -> None:
-        """Helper function to process encryption or decryption of a file."""
-        logger.info("The '_handle_key_process_file()' method was called")
+        """Helper function to process encryption or decryption of a file.
 
-        target_file = Utils.get_file_path(self)
-        logger.info(f"The target file was entered as '{target_file}'")
+        Args:
+            action: whether to 'encrypt' or 'decrypt'
+
+        Returns:
+            None.
+        """
+        logger.info("The '_handle_key_process_file()' method was called.")
+
+        target_file = utils.get_file_path(self.ui)
+        logger.info(f"The target file was entered as '{target_file}'.")
 
         key_file_path = self.get_existing_key_file_path()
-        logger.info(f"The key file path was entered as '{key_file_path}'")
+        logger.info(f"The key file path was entered as '{key_file_path}'.")
 
-        logger.info(f"The action was entered as '{action}'")
+        logger.info(f"The action was entered as '{action}'.")
 
         self.key_process_file(
             key_file_path=key_file_path,
@@ -196,19 +202,25 @@ class KEY:
     def _handle_key_process_folder(self, action: str) -> None:
         """Helper function to process encryption or decryption of files
         in a folder.
+
+        Args:
+            action: whether to 'encrypt' or 'decrypt'
+
+        Returns:
+            None.
         """
         logger.info("The '_handle_key_process_folder()' method was called")
 
         key_file_path = self.get_existing_key_file_path()
-        logger.info(f"The key_file_path was entered as '{key_file_path}'")
+        logger.info(f"The key_file_path was entered as '{key_file_path}'.")
 
-        target_dir = Utils.get_directory_path(self)
-        logger.info(f"The target_dir was entered as '{target_dir}'")
+        target_dir = utils.get_directory_path(self.ui)
+        logger.info(f"The target_dir was entered as '{target_dir}'.")
 
-        recursive = Utils.select_recursive_option(self)
-        logger.info(f"The recursive variable was entered as '{recursive}'")
+        recursive = utils.select_recursive_option(self.ui)
+        logger.info(f"The recursive variable was entered as '{recursive}'.")
 
-        logger.info(f"The action was entered as '{action}'")
+        logger.info(f"The action was entered as '{action}'.")
 
         self.key_process_folder(
             target_dir=target_dir,
@@ -242,7 +254,7 @@ class KEY:
             PermissionError: If read/write access to target file is restricted.
             InvalidToken: If decryption fails due to an incorrect key.
         """
-        logger.info("The 'key_process_file()' method was called")
+        logger.info("The 'key_process_file()' method was called.")
 
         action = action.lower().strip()
         if action not in ("encrypt", "decrypt"):
@@ -253,20 +265,20 @@ class KEY:
         target_path = Path(target_file).resolve()
         key_path = Path(key_file_path).resolve()
 
-        logger.info(f"Processing '{target_path.name}' (action: '{action})'")
+        logger.info(f"Processing '{target_path.name}' (action: '{action})'.")
 
         if not target_path.is_file():
-            Utils.print_not_file_error(self, target_file=target_path)
-            raise FileNotFoundError(f"Invalid target file => {target_path}")
+            utils.print_not_file_error(self.ui, target_file=target_path)
+            raise FileNotFoundError(f"Invalid target file => '{target_path}'.")
 
-        if not Utils.verify_file_access(self, target_file=target_path):
+        if not utils.verify_file_access(self.ui, target_file=target_path):
             raise PermissionError(
-                f"Access denied for target file => {target_path}"
+                f"Access denied for target file => '{target_path}'."
             )
 
         if not key_path.is_file():
             self.ui.warning(f"Key file not found => {key_path}")
-            logger.error(f"Key file was not found => {key_path}")
+            logger.error(f"Key file was not found => '{key_path}'.")
             raise FileNotFoundError(
                 f"Invalid .key file path => {key_path}"
             )
@@ -302,6 +314,7 @@ class KEY:
                     else target_path.with_name(f"decrypted_{target_path.name}")
                 )
 
+            utils.check_overwrite(self.ui, output_path)
             output_path.write_bytes(processed_data)
 
             self.ui.success(
@@ -318,7 +331,7 @@ class KEY:
             raise
         except OSError as err:
             failed_msg = (
-                f"I/O failure processing file {target_path.name} => {err}"
+                f"I/O failure processing file {target_path.name} => {err}."
             )
             self.ui.error(f"{failed_msg}")
             raise RuntimeError(f"{failed_msg}") from err
@@ -348,7 +361,7 @@ class KEY:
         target_dir = Path(target_dir).resolve()
         key_file_path = Path(key_file_path).resolve()
 
-        if not Utils.verify_is_directory(self, target_dir=target_dir):
+        if not utils.verify_is_directory(self.ui, target_dir=target_dir):
             return []
 
         self.ui.success(f"Target directory '{target_dir}' validated.")
@@ -385,18 +398,18 @@ class KEY:
                 ]
         except Exception as err:
             self.ui.error(
-                f"Failed to retrieve files from {target_dir} => {err}"
+                f"Failed to retrieve files from {target_dir} => {err}."
             )
             return []
 
         if not all_files:
-            self.ui.warning(f"No valid files to {action} in {target_dir}")
+            self.ui.warning(f"No valid files to {action} in {target_dir}.")
             return []
 
         successful_files: List[Path] = []
         failed_files: List[Path] = []
 
-        for file_path in all_files:
+        for file_path in utils.confirm_and_track(self.ui, all_files, action):
             try:
                 processed_path = self.key_process_file(
                     key_file_path=key_file_path,
@@ -406,7 +419,7 @@ class KEY:
                 successful_files.append(processed_path)
             except Exception as err:
                 self.ui.error(
-                    f"Error during {action}ing {file_path.name} => {err}"
+                    f"Error during {action}ing {file_path.name} => {err}."
                 )
                 failed_files.append(file_path)
 

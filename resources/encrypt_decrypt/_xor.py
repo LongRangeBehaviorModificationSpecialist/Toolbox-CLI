@@ -5,7 +5,8 @@ from pathlib import Path
 
 from .. import install
 from config.log_config import get_logger
-from utils import Utils, UIHandlerProtocol, RichUIHandler, get_time
+import utils
+from utils import UIHandlerProtocol, RichUIHandler, get_time
 
 
 logger = get_logger("xor")
@@ -49,12 +50,21 @@ class XOR:
 
 
     def _xor_bytes(self, data: bytes, key: bytes) -> bytes:
-        """Helper method to execute fast, byte-level XOR operations."""
+        """Helper method to execute fast, byte-level XOR operations.
+
+        Args:
+            data: bytes to be encoded via XOR operation.
+            key: XOR key (bytes).
+
+        Returns:
+            XOR encoded bytes.
+        """
         key_len = len(key)
         return bytes(b ^ key[i % key_len] for i, b in enumerate(data))
 
 
     def _handle_xor_process_msg(self, action: str) -> None:
+        """Prompt for a message and key, then XOR encrypt or decrypt it."""
         message = self.ui.prompt("Enter the message you want to XOR")
 
         if not message:
@@ -66,28 +76,6 @@ class XOR:
         self.xor_process_msg(
             xor_key=xor_key,
             message=message,
-            action=action,
-        )
-
-
-    def _handle_xor_process_file(self, action: str) -> None:
-        target_file = Utils.get_file_path(self)
-        xor_key = self.get_xor_key()
-        self.xor_process_file(
-            target_file=target_file,
-            xor_key=xor_key,
-            action=action,
-        )
-
-
-    def _handle_xor_process_folder(self, action: str) -> None:
-        target_dir = Utils.get_directory_path(self)
-        xor_key = self.get_xor_key()
-        recursive = Utils.select_recursive_option(self)
-        self.xor_process_folder(
-            target_dir=target_dir,
-            xor_key=xor_key,
-            recursive=recursive,
             action=action,
         )
 
@@ -149,14 +137,14 @@ class XOR:
                 except UnicodeDecodeError as err:
                     raise ValueError(
                         "Decryption produced invalid text => wrong key or "
-                        f"corrupted data => {err}"
+                        f"corrupted data => {err}."
                     ) from err
 
         except ValueError:
             raise
         except Exception as err:
-            self.ui.error(f"An error during {action}ion => {err}")
-            raise RuntimeError(f"Error during {action}ion => {err}") from err
+            self.ui.error(f"An error during {action}ion => {err}.")
+            raise RuntimeError(f"Error during {action}ion => {err}.") from err
 
         save_output = self.ui.confirm(
             f"Do you want to save the {action}ed message to a file?"
@@ -167,6 +155,7 @@ class XOR:
                 "Enter the file path to save the message"
             )
             output_file = Path(output_file_input).resolve()
+            utils.check_overwrite(self.ui, output_file)
 
             try:
                 output_file.parent.mkdir(parents=True, exist_ok=True)
@@ -174,18 +163,19 @@ class XOR:
                     output_file,
                     "w",
                     encoding="utf-8",
-                    newline="\n"
+                    newline="\n",
                 ) as f:
                     f.write(processed_data)
 
                 self.ui.success(
-                    f"{action.capitalize()}ed message saved to => {output_file}"
+                    f"{action.capitalize()}ed message saved to => "
+                    f"'{output_file}'."
                 )
 
             except Exception as err:
                 msg = (
                     f"Could not write processed message to {output_file} => "
-                    f"{err}"
+                    f"{err}."
                 )
                 self.ui.error(msg)
                 raise RuntimeError(msg) from err
@@ -193,8 +183,7 @@ class XOR:
         else:
             msg = (
                 f"Action successful. [grey74]The {action}ed message is => "
-                f"[bright_blue]'{processed_data}'"
+                f"[bright_blue]'{processed_data}'."
             )
             self.ui.success(msg)
-            logger.info(msg)
         return processed_data

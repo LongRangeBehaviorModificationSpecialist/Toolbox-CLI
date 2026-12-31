@@ -15,11 +15,11 @@ def setup_logging(
     """Configure application logging to a single file ONLY (no console).
 
     Args:
-        log_dir: Directory where logs will be stored
-        log_level: Minimum log level (DEBUG, INFO, WARNING, ERROR)
+        log_dir: Directory where logs will be stored.
+        log_level: Minimum log level (DEBUG, INFO, WARNING, ERROR).
 
     Returns:
-        Configured logger instance
+        Configured logger instance.
     """
 
     # Create logs directory
@@ -40,7 +40,8 @@ def setup_logging(
         root_logger.handlers.clear()
 
     formatter = logging.Formatter(
-        fmt="%(asctime)s.%(msecs)03d | %(levelname)-8s | %(filename)s:%(lineno)d | %(funcName)s() | %(message)s",
+        fmt="%(asctime)s.%(msecs)03d | %(levelname)-8s | \
+            %(filename)s:%(lineno)d | %(funcName)s() | %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
@@ -61,7 +62,7 @@ def setup_logging(
 
     # Log startup info
     root_logger.info(f"===> APPLICATION STARTED <===")
-    root_logger.info(f"Log file => [ '{log_file}' ]")
+    root_logger.info(f"Log file path => '{log_file}'.")
 
     # Store log path for reference
     root_logger.log_file = str(log_file)
@@ -77,10 +78,10 @@ def get_logger(name: str = None) -> logging.Logger:
     """Get logger instance with optional submodule name.
 
     Args:
-        name: Optional submodule name
+        name: Optional submodule name.
 
     Returns:
-        Logger instance
+        Logger instance.
     """
     base_logger = logging.getLogger("toolbox-cli")
     if name:

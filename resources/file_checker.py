@@ -3,16 +3,16 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
 from datetime import datetime
-import json
 import os
 from pathlib import Path
 from rich.progress import Progress, BarColumn, TextColumn, TimeRemainingColumn
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 from . import install
 from config.log_config import get_logger
 from resources.signatures import FILE_SIGNATURES
-from utils import Utils, UIHandlerProtocol, RichUIHandler, get_time
+import utils
+from utils import UIHandlerProtocol, RichUIHandler, get_time
 
 
 logger = get_logger()
@@ -22,254 +22,26 @@ install()
 class FileTypeValidator:
     """Validates file types by comparing magic bytes against extensions."""
 
-    DEFAULT_HEADER_SIZE = 16  # Changed from 8 to handle longer signatures
-
-    # # Built-in file signatures (magic bytes)
-    # FILE_SIGNATURES: Dict[str, List[bytes]] = {
-    #     '.jpg':      [b'\xFF\xD8\xFF'],
-    #     '.jpeg':     [b'\xFF\xD8\xFF'],
-    #     '.png':      [b'\x89PNG\r\n\x1a\n'],
-    #     '.gif':      [b'GIF87a'],
-    #     '.pdf':      [b'%PDF-'],
-    #     '.zip':      [b'PK\x03\x04'],
-    #     '.mp3':      [b'\xFF\xFB'],
-    #     '.mp4':      [b'\x00\x00\x00\x1cftypmp4'],
-    #     '.mov':      [b'\x00\x00\x00\x14moov'],
-    #     '.avi':      [b'RIFF'],
-    #     '.wav':      [b'RIFF'],
-    #     '.exe':      [b'MZ'],
-    #     '.elf':      [b'\x7fELF'],
-    #     '.bmp':      [b'BM'],
-    #     '.tiff':     [b'II\x2a\x00'],
-    #     '.tif':      [b'II\x2a\x00'],
-    #     '.rar':      [b'Rar!\x1a\x07\x00'],
-    #     '.7z':       [b'7z\xbc\xaf\'\x1c'],
-    #     '.gzip':     [b'\x1f\x8b'],
-    #     '.tar.gz':   [b'\x1f\x8b'],
-    #     '.docx':     [b'PK\x03\x04'],
-    #     '.xlsx':     [b'PK\x03\x04'],
-    #     '.pptx':     [b'PK\x03\x04'],
-    #     '.html':     [b'<!DOCTYPE html'],
-    #     '.htm':      [b'<!DOCTYPE html'],
-    #     '.xml':      [b'<?xml'],
-    #     '.json':     [b'{'],
-    # }
+    # Changed from 8 to handle longer signatures
+    DEFAULT_HEADER_SIZE = 16
 
     def __init__(
             self,
-            config_path: Optional[str] = None,
             max_workers: Optional[int] = None,
             ui: UIHandlerProtocol | None = None
-    ):
+    ) -> None:
         """Initialise the validator.
 
         Args:
-            config_path: Path to a JSON config file with custom signatures.
-                If the file doesn't exist yet, it is created with a template
-                the user can edit.
-            max_workers: Thread pool size for parallel scanning.
-                Defaults to min(32, os.cpu_count() * 4).
+            max_workers: Thread pool size for parallel scanning. Defaults
+                to min(32, os.cpu_count() * 4).
+            ui: Handler for messages shown to the user.
+
+        Returns:
+            None.
         """
         self.ui = ui or RichUIHandler(get_time=get_time)
         self.max_workers = max_workers or min(32, (os.cpu_count() or 4) * 4)
-        self.custom_signatures: Dict[str, List[bytes]] = {}
-        self.config_path = config_path
-
-        # Default to signature_config.json in the same directory as this module
-        if not config_path:
-            # Get the directory where the config file lives
-            module_dir = os.path.dirname(os.path.abspath(__file__))
-            self.ui.info(f"'module_dir' is {module_dir}")
-            config_path = os.path.join(
-                module_dir,
-                "\\resources\\signatures_config.json"
-            )
-            self.ui.success(f"'config_path' => {config_path}")
-            self.load_config(config_path)
-
-        if self.config_path:
-            self.load_config(self.config_path)
-            logger.info(f"Configuration file loaded from '{config_path}'")
-
-
-    # --- Config file handling
-    def load_config(self, config_path: Path | str) -> None:
-        """Load custom file signatures from a JSON config file.
-
-        The JSON structure is::
-
-            {
-                "signatures": {
-                    ".ext1": "FF D8",
-                    ".ext2": ["47 49 46 38 37 61", "47 49 46 38 39 61"],
-                    ".ext3": "\\x50\\x4B\\x03\\x04"
-                }
-            }
-
-        Each value can be either:
-            - A single hex string
-            - A list of hex strings (multiple valid magic byte sequences)
-
-        Supported hex string formats:
-            - "\\xFF\\xD8"   (Python-style escapes)
-            - "FF D8"         (space-separated hex pairs)
-            - "FFD8"          (contiguous hex pairs)
-
-        If the file does not exist, a template is created.
-
-        Args:
-            config_path: Path to the configuration file.
-
-        Returns:
-            None
-
-        Raises:
-            ValueError: if an entry has an invalid signature.
-        """
-        if not os.path.exists(config_path):
-            self._create_config_template(config_path)
-            self.ui.info(f"Config template created at: {config_path}")
-            self.ui.info(f"Edit it to add custom signatures, then re-run.")
-            return
-
-        logger.info(f"Configuration file located at => {config_path}")
-
-        with open(config_path, "r", encoding="utf-8") as f:
-            logger.info(f"Reading configuration file...")
-            data = json.load(f)
-            logger.info("Configuration file loaded successfully")
-
-        sig_section = data.get("signatures", {})
-
-        for ext, hex_value in sig_section.items():
-            if ext.startswith("_"):
-                continue
-
-            # Normalize to a list of hex strings
-            if isinstance(hex_value, str):
-                hex_list = [hex_value]
-            elif isinstance(hex_value, list):
-                hex_list = hex_value
-            else:
-                skip_msg = (
-                    f"Warning: skipping '{ext}' => value must be a string or "
-                    "list of strings"
-                )
-                self.ui.warning(skip_msg)
-                logger.warning(skip_msg)
-                continue
-
-            # Parse each hex string into bytes
-            parsed_bytes: List[bytes] = []
-            for hs in hex_list:
-                if not isinstance(hs, str):
-                    warn_msg = (
-                        f"Warning: skipping non-string entry for "
-                        f"'{ext}' => '{hs!r}'"
-                    )
-                    self.ui.warning(warn_msg)
-                    logger.warning(warn_msg)
-                    continue
-                try:
-                    parsed_bytes.append(self._parse_hex(hs))
-                except ValueError as err:
-                    ve_msg = (
-                        f"Warning: skipping invalid signature for "
-                        f"'{ext}' => '{err}'"
-                    )
-                    self.ui.warning(ve_msg)
-                    logger.warning(ve_msg)
-
-            if parsed_bytes:
-                self.custom_signatures[ext] = parsed_bytes
-
-        # Merge: custom signatures override built-ins with the same extension
-        # UPDATED_FILE_SIGNATURES = {
-        #     **FILE_SIGNATURES,
-        #     **self.custom_signatures
-        # }
-
-        count = sum(len(v) for v in self.custom_signatures.values())
-        ext_count = len(self.custom_signatures)
-
-        load_msg = (
-            f"Loaded {count} signature(s) across {ext_count} extension(s) "
-            f"from the config file"
-        )
-        self.ui.info(load_msg)
-        logger.info(load_msg)
-
-
-    @staticmethod
-    def _create_config_template(path: Path | str) -> None:
-        """Write a commented JSON template with instructions."""
-        template = {
-            "_instructions": (
-                "Add custom file signatures here. Each key is a file extension "
-                "(including the dot) and the value is either a single hex "
-                "string or a LIST of hex strings (for formats with multiple "
-                "valid headers). Supported hex formats: 'FFD8', 'FF D8', "
-                "'\\xff\\xd8'. Entries here override any built-in signatures "
-                "with the same extension."
-            ),
-            "signatures": {
-                ".example1": "FF D8 FF E0",
-                ".example2": "\\x50\\x4B\\x03\\x04",
-                ".custom_gif": [
-                    "47 49 46 38 37 61",
-                    "47 49 46 38 39 61"
-                ],
-                ".custom_tiff": [
-                    "49 49 2A 00",
-                    "4D 4D 2A 00"
-                ]
-            }
-        }
-
-        directory = os.path.dirname(os.path.abspath(path))
-        os.makedirs(directory, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(template, f, indent=4)
-
-
-    @staticmethod
-    def _parse_hex(hex_str: str) -> bytes:
-        """Parse a hex string into raw bytes.
-
-        Supports three input styles:
-            - Python-style escapes:  "\\xff\\xd8"
-            - Space-separated hex:   "FF D8"
-            - Contiguous hex:        "FFD8"
-        """
-        hex_str = hex_str.strip()
-
-        # Python-style escape sequences
-        if "\\x" in hex_str:
-            # eval is avoided; manually parse \xNN sequences
-            result = bytearray()
-            i = 0
-            while i < len(hex_str):
-                if hex_str[i] == "\\" and i + 3 < len(hex_str) and hex_str[i + 1] == "x":
-                    byte_val = int(hex_str[i + 2:i + 4], 16)
-                    result.append(byte_val)
-                    i += 4
-                elif hex_str[i] == "\\" and i + 3 < len(hex_str) and hex_str[i + 1] in ("n", "r", "t"):
-                    mapping = {"n": b"\n", "r": b"\r", "t": b"\t"}
-                    result.extend(mapping[hex_str[i + 1]])
-                    i += 2
-                else:
-                    result.extend(hex_str[i].encode())
-                    i += 1
-            return bytes(result)
-
-        # Space-separated or contiguous hex
-        cleaned = hex_str.replace(" ", "").replace("\t", "")
-        if len(cleaned) % 2 != 0:
-            raise ValueError(f"Odd number of hex digits => '{hex_str}'")
-        try:
-            return bytes.fromhex(cleaned)
-        except ValueError:
-            raise ValueError(f"Invalid hex string => '{hex_str}'")
 
 
     # --- Signature checking
@@ -299,7 +71,7 @@ class FileTypeValidator:
             filepath: path to the file being read.
 
         Returns:
-            the file extension (in lower case), including the "."
+            the file extension (in lower case), including the '.'
         """
         _, ext = os.path.splitext(filepath)
         return ext.lower()
@@ -319,14 +91,7 @@ class FileTypeValidator:
         """
         matches = []
 
-        for ext, sig_values in FILE_SIGNATURES.items():
-            if isinstance(sig_values, bytes):
-                sig_list = [sig_values]
-            elif isinstance(sig_values, list):
-                sig_list = sig_values
-            else:
-                continue
-
+        for ext, sig_list in FILE_SIGNATURES.items():
             for sig in sig_list:
                 if not isinstance(sig, bytes) or not sig:
                     continue
@@ -345,14 +110,14 @@ class FileTypeValidator:
         signature.
         """
         if not os.path.exists(filepath):
-            raise FileNotFoundError(f"File not found => '{filepath}'")
+            raise FileNotFoundError(f"File not found => '{filepath}'.")
 
         claimed_ext = self.get_extension(filepath)
 
         try:
             header_bytes = self.get_file_signature(filepath)
         except IOError as err:
-            raise IOError(f"Cannot read file: '{filepath}' => '{str(err)}'")
+            raise IOError(f"Cannot read file: '{filepath}' => {str(err)}.")
 
         if not header_bytes:
             return (False, [], claimed_ext)
@@ -369,7 +134,7 @@ class FileTypeValidator:
         if strict:
             return (False, matching_sigs, claimed_ext)
         else:
-            # Check compatibility groups (e.g., .jpg ↔ .jpeg)
+            # Check compatibility groups (e.g., .jpg <-> .jpeg)
             compatible_groups = {
                 (".jpg", ".jpeg"),
                 (".docx", ".xlsx", ".pptx"),
@@ -395,6 +160,7 @@ class FileCheckRunner:
             validator: Optional[FileTypeValidator] = None,
             ui: UIHandlerProtocol | None = None
     ) -> None:
+        """Use the given validator and UI handler, or create defaults."""
         self.ui = ui or RichUIHandler(get_time=get_time)
         self.validator = validator or FileTypeValidator()
 
@@ -402,6 +168,7 @@ class FileCheckRunner:
     # --- Interactive prompts
     @staticmethod
     def _prompt_yes_no(prompt: str, default: Optional[bool] = None) -> bool:
+        """Ask a yes/no question until the answer is valid."""
         hint = "[Y/n]" if default is True else "[y/N]" if default is False else "[y/n]"
         while True:
             raw = input(f"{prompt} {hint}: ").strip().lower()
@@ -460,7 +227,7 @@ class FileCheckRunner:
 
         Args:
             file_paths: List of file paths to scan.
-            progress:  If True, print progress dots during scanning.
+            progress: If True, print progress dots during scanning.
 
         Returns:
             List of result dicts in the same order as input paths.
@@ -471,7 +238,11 @@ class FileCheckRunner:
         total = len(file_paths)
         logger.info(f"There are {total} files to be scanned...")
 
+
         def _scan():
+            """Scan files in a thread pool, storing results in input order and
+            yielding after each.
+            """
             with ThreadPoolExecutor(max_workers=self.validator.max_workers) as executor:
                 # Submit all tasks, mapping future -> index for ordered results
                 future_to_idx = {
@@ -539,7 +310,7 @@ class FileCheckRunner:
                 entries = os.listdir(target_dir)
             except PermissionError as err:
                 self.ui.error(
-                    f"Cannot access directory '{target_dir}' => '{err}'"
+                    f"Cannot access directory '{target_dir}' => {err}."
                 )
                 return []
 
@@ -552,7 +323,7 @@ class FileCheckRunner:
                     file_paths.append(file_path)
 
         if not file_paths:
-            self.ui.warning(f"No files found to scan in {target_dir}")
+            self.ui.warning(f"No files found to scan in '{target_dir}'.")
             return []
 
         self.ui.info(
@@ -562,22 +333,26 @@ class FileCheckRunner:
         return self.scan_files_parallel(file_paths, progress=progress)
 
 
-    def run_file_checker(self, type: str, progress: bool = True) -> List[dict]:
+    def run_file_checker(
+            self,
+            type: str,
+            progress: bool = True
+    ) -> List[dict]:
         """Main entry point: prompt user, scan, report."""
         # mode, path, recursive = self.prompt_user()
 
         logger.info(f"Method started ['type' = {type}]...")
 
         if type == "file":
-            target_file = Utils.get_file_path(self)
+            target_file = utils.get_file_path(self.ui)
             results = [self.scan_single_file(file_path=target_file)]
         else:
-            target_dir = Utils.get_directory_path(self)
-            recursive = Utils.select_recursive_option(self)
+            target_dir = utils.get_directory_path(self.ui)
+            recursive = utils.select_recursive_option(self.ui)
             logger.info(
-                f"Calling the 'scan_directory()' method [ dir_path = "
+                f"Calling the 'scan_directory()' method (dir_path = "
                 f"'{target_dir}', recursive = '{recursive}', "
-                f"progress = '{progress}' ]"
+                f"progress = '{progress}')."
                 )
             results = self.scan_directory(
                 dir_path=target_dir,
@@ -594,7 +369,7 @@ class FileCheckRunner:
 
 
     # --- Reporting
-    def print_report(self, results: List[dict]) -> None:
+    def print_report(self, results: List[dict], export: bool = True) -> None:
         """Print a readable summary of all checked files."""
         total = len(results)
         matched = sum(1 for r in results if r["valid"])
@@ -663,7 +438,7 @@ class FileCheckRunner:
                 f"Match rate      : [bright_blue]{pct:.1f}%[/bright_blue]"
             )
 
-        export = self.ui.confirm(
+        export = export and self.ui.confirm(
             "Do you want to export the results to a CSV?",
             default="y",
         )
@@ -716,4 +491,4 @@ class FileCheckRunner:
                     r["claimed_ext"],
                     r["error"] or "",
                 ])
-        self.ui.success(f"Results exported to => {output_path}")
+        self.ui.success(f"Results exported to => '{output_path}'.")

@@ -8,652 +8,289 @@
 # TODO - (d) key word searcher (file names and contents)
 # TODO - (e) file hash searcher (read from txt file or input)
 
-from functools import partial
+import argparse
+import importlib
 import logging
+from getpass import getpass
+from pathlib import Path
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 from rich.traceback import install
-import signal
 import sys
-import traceback
 
-from config.config import (
-    GLOBAL_CONFIG,
-    SubMenuItem,
-    SubMenuCategory,
-)
-
+from config.config import GLOBAL_CONFIG
 from config.log_config import setup_logging, get_logger
-from resources.decorators import handle_exceptions
-from resources.encrypt_decrypt._aes import AES
-from resources.encrypt_decrypt._key import KEY
-from resources.encrypt_decrypt._pgp import PGP
-from resources.encrypt_decrypt._xor import XOR
-from resources.encrypt_decrypt.detect import EncryptionDetector
-from utils import Utils, UIHandlerProtocol, RichUIHandler, get_time
-from versions import (
-    __version__,
-    __author__,
-    __last_updated__,
-    get_version_string,
-)
+import utils
+from utils import UIHandlerProtocol, RichUIHandler, get_time
+from versions import __version__, __author__, __last_updated__
 
 
 console = Console()
-install(show_locals=True, console=console)
+install(console=console)
 
 
 # Set up logging FIRST (before anything else)
-logger = setup_logging(log_dir="logs", log_level=logging.DEBUG)
+setup_logging(log_dir="logs", log_level=logging.DEBUG)
 logger = get_logger("main")
+
+
+# Menu handler name => "module:class", imported only when first used
+MODULES = {
+    "key": "resources.encrypt_decrypt._key:KEY",
+    "aes": "resources.encrypt_decrypt._aes:AES",
+    "pgp": "resources.encrypt_decrypt._pgp:PGP",
+    "xor": "resources.encrypt_decrypt._xor:XOR",
+    "detect": "resources.encrypt_decrypt.detect:EncryptionDetector",
+    "encode_decode": "resources.encode_decode:EncodeDecode",
+    "file_checker": "resources.file_checker:FileCheckRunner",
+    "hashing": "resources.hashing:Hashing",
+    "time_converter": "resources.time_converter:TimestampConverter",
+}
+
+
+def children(node) -> dict:
+    """Menu entries below a node; empty for an action."""
+    return (
+        getattr(node, "submenu_categories", None)
+        or getattr(node, "submenu_items", None)
+        or {}
+    )
 
 
 class Main:
     """Main application class."""
 
     def __init__(self, ui: UIHandlerProtocol | None = None) -> None:
-        """Initialize the application and register signal handlers."""
-        # Register SIGINT handler during initialization
-        signal.signal(signal.SIGINT, self.handle_sigint)
+        """Set up the UI handler, the menu configuration and the
+        module cache."""
         self.ui = ui or RichUIHandler(get_time=get_time)
-        # Use the pre-built config instance
         self.config = GLOBAL_CONFIG
-        self._author = __author__
-        self._version = __version__
-        self._last_updated = __last_updated__
-        self._version_banner = get_version_string(short=False)
-
-        # Log initialization
-        logger.info("Initializing application modules...")
-        logger.info(f"Version: {self._version}")
-        logger.info(f"Author: {self._author}")
-
-        # Initialize subsystems
-        self.key = KEY()
-        self.aes = AES()
-        self.pgp = PGP()
-        self.xor = XOR()
-        self.detect = EncryptionDetector()
-
-        # Map handler names to actual method references
-        self._modules = {
-            "key": self.key,
-            "aes": self.aes,
-            "pgp": self.pgp,
-            "xor": self.xor,
-            "detect": self.detect,
-        }
-        self._set_up_modules()
-
-        self._bind_handlers()
-        logger.info("All modules initialized successfully")
+        self._modules = {}
 
 
-    @handle_exceptions()
-    def _set_up_modules(self) -> None:
-        """Initialize and register all modules."""
-        from resources.encode_decode import EncodeDecode
-        from resources.file_checker import FileCheckRunner
-        from resources.hashing import Hashing
-        from resources.time_converter import TimestampConverter
-
-        self.encode_decode = EncodeDecode(ui=self.ui)
-        self._modules["encode_decode"] = self.encode_decode
-
-        self.file_checker = FileCheckRunner(ui=self.ui)
-        self._modules["file_checker"] = self.file_checker
-
-        self.hashing = Hashing(ui=self.ui)
-        self._modules["hashing"] = self.hashing
-
-        self.time_converter = TimestampConverter(ui=self.ui)
-        self._modules["time_converter"] = self.time_converter
+    def module(self, name: str):
+        """Return the named handler object, creating it on first use."""
+        if name not in self._modules:
+            path, class_name = MODULES[name].split(":")
+            cls = getattr(importlib.import_module(path), class_name)
+            self._modules[name] = cls(ui=self.ui)
+        return self._modules[name]
 
 
-    @handle_exceptions()
-    def handle_sigint(self, sig, frame) -> None:
-        """Gracefully handles Ctrl+C signals across the entire application."""
-        console.print("\n")
-        self.ui.warning("Operation cancelled by user. Exiting...\n")
-        sys.exit(0)
+    def run_action(self, node) -> None:
+        """Run one menu action. Errors and Ctrl+C come back to the menu."""
+        logger.info(f"Running => {node.label}")
+        try:
+            handler = getattr(self.module(node.handler_module), node.handler_method)
+            handler(**node.handler_kwargs)
+        except KeyboardInterrupt:
+            self.ui.warning("Operation cancelled.")
+        except Exception as err:
+            logger.exception(f"{node.label} failed")
+            self.ui.error(f"{node.label} failed => {err}")
 
 
-    @handle_exceptions()
-    def _bind_handlers(self) -> None:
-        """Bind partial functions for all menu items across all tiers."""
-        # Iterate through each main category
-        for category_key, category in self.config.main_categories.items():
+    def show_menu(self, title: str, entries: dict, is_root: bool) -> None:
+        """Clear the screen and draw one menu level."""
+        table = Table(box=None, show_header=False, padding=(0, 5, 0, 1))
+        table.add_row("\n[light_goldenrod1]What do you want to do?\n")
+        for key, node in sorted(entries.items()):
+            table.add_row(
+                f"[white][{key}] [b][orange1]{node.label}[/][/b] "
+                f"[grey58][{node.description}]"
+            )
+        table.add_row()
+        if not is_root:
+            table.add_row("[R] Return to the previous menu")
+        table.add_row("[Q] Quit the application")
+        table.add_row()
 
-            # Iterate through each submenu item in that category
-            for sub_key, sub_cat in category.submenu_categories.items():
-
-                # ── Case 1: SubMenuCategory has a direct handler ──
-                if sub_cat.handler_module and sub_cat.handler_method:
-                    # Get the module instance
-                    module = self._modules.get(sub_cat.handler_module)
-
-                    if module:
-                        handler = getattr(module, sub_cat.handler_method, None)
-
-                        if handler and callable(handler):
-
-                            sub_cat.handler_callable = partial(
-                                handler,
-                                **sub_cat.handler_kwargs
-                            )
-                            logger.debug(
-                                f"Bound handler => "
-                                f"[{category_key}][{sub_key}] "
-                                f"{sub_cat.handler_module}."
-                                f"{sub_cat.handler_method}."
-                                f"{sub_cat.handler_kwargs}"
-                            )
-                        else:
-                            self.ui.warning(
-                                f"Method '{sub_cat.handler_method}' "
-                                f"not found in '{sub_cat.handler_module}"
-                            )
-                            available = [
-                                m for m in dir(module)
-                                if callable(getattr(module, m))
-                                and not m.startswith("_")
-                            ]
-                            self.ui.info(
-                                f"Available => {', '.join(available)}"
-                            )
-                    continue
-
-                # ── Case 2: SubMenuCategory has submenu_items (third tier) ──
-                for item_key, item in sub_cat.submenu_items.items():
-                    if item.handler_module and item.handler_method:
-                        module = self._modules.get(item.handler_module)
-                        if module:
-                            handler = getattr(
-                                    module,
-                                    item.handler_method,
-                                    None,
-                                )
-                            if handler and callable(handler):
-                                item.handler_callable = partial(
-                                        handler,
-                                        **item.handler_kwargs
-                                    )
-                                logger.debug(
-                                        f"Bound handler => "
-                                        f"[{category_key}][{sub_key}]"
-                                        f"[{item_key}] "
-                                        f"{item.handler_module}."
-                                        f"{item.handler_method}."
-                                        f"{item.handler_kwargs}"
-                                    )
-                            else:
-                                self.ui.warning(
-                                    f"Method '{item.handler_method}' "
-                                    f"not found in '{item.handler_module}'"
-                                )
-                                available = [
-                                    m for m in dir(module)
-                                    if callable(getattr(module, m))
-                                    and not m.startswith("_")
-                                ]
-                                self.ui.info(
-                                    f"Available => {', '.join(available)}"
-                                )
+        subtitle = (
+            f"[grey74][dim][i]Written by: {__author__} | Last Updated: "
+            f"{__last_updated__}"
+        )
+        console.print(Panel.fit(
+            table,
+            title=f"[bright_blue]\n{title}",
+            subtitle=subtitle if is_root else None,
+        ))
 
 
-    @handle_exceptions()
-    def _call_handler(
+    def run_menu(
             self,
-            menu_item: SubMenuCategory | SubMenuItem
-    ) -> bool:
-        """Execute a pre-bound handler callable.
-
-        Args:
-            menu_item: A SubMenuItem or SubMenuCategory with a
-                handler_callable attached by _bind_handlers.
-
-        Returns:
-            True if handler executed successfully, False otherwise
-        """
-        if hasattr(menu_item, 'handler_callable') and menu_item.handler_callable:
-            handler_name = getattr(menu_item, 'label', 'Unknown')
-
-            result = menu_item.handler_callable()
-            if result is None:
-                logger.warning(f"Handler '{handler_name}' returned None")
-            return True
-
-        else:
-            self.ui.error("No handler callable bound to this menu item")
-            return False
-
-
-    @handle_exceptions()
-    def run_submenu_loop(self, category_key: str) -> None:
-        """Run the submenu loop for a selected top-level category.
-
-        Handles both direct-handler SubMenuCategories (2-tier) and
-        SubMenuCategories with nested SubMenuItems (3-tier).
-
-        Args:
-            category_key: Key from main_categories (e.g., "1", "2")
-        """
-        exit_program = False
-
-        while not exit_program:
-            category = self.config.main_categories.get(category_key)
-            if not category:
-                self.ui.error("An invalid category was entered")
-                logger.error(
-                    f"Invalid category requested: [ '{category_key}' ]"
-                )
-                return
-
-            # Clear the screen before showing submenu
-            Utils.clear_screen(self)
-
-            # Show the middle-tier (level 1) sub-menu
-            self.display_sub_menu(category_key)
-
-            selection = self.ui.prompt(
-                "ENTER CHOICE",
-                menu_prompt=True,
-            ).strip()
-            normalized = selection.lower()
-
-            logger.info(f"User selected => {normalized}")
-
-            # Check for back command
-            if normalized in ["r"]:
-                logger.info("User returned to main menu")
-                # Return to main menu
-                return
-
-            # Check for quit
-            if normalized in ["q"]:
-                logger.info("User chose to exit from submenu")
-                exit_program = True
-                Utils.exit_application(self)
-                return
-
-            # Look up the SubMenuCategory by key
-            sub_cat = category.submenu_categories.get(normalized)
-            if not sub_cat:
-                self.ui.error(
-                    "Invalid choice. Try again or press \"R\" to go back."
-                )
-                continue
-
-            # ── Branch A: Direct handler (encode/decode) ──
-            if sub_cat.handler_module and sub_cat.handler_method:
-                logger.info(
-                    f"Executing direct handler: "
-                    f"[{category_key}][{normalized}] => {sub_cat.label}"
-                )
-                self._call_handler(menu_item=sub_cat)
-
-                if not self._ask_continue():
-                    exit_program = True
-                    return
-                continue  # Back to the submenu loop
-
-            # ── Branch B: Has submenu_items (encryption) ──
-            if not sub_cat.submenu_items:
-                self.ui.warning(
-                    "This category has no available actions."
-                )
-                continue
-
-            # Enter the third-tier (sub-submenu) loop
-            self.run_sub_submenu_loop(category_key, normalized)
-
-            if not self._ask_continue():
-                exit_program = True
-                return
-
-
-    @handle_exceptions()
-    def run_sub_submenu_loop(
-            self,
-            category_key: str,
-            sub_cat_key: str
+            title: str,
+            entries: dict,
+            is_root: bool = False
     ) -> None:
-        """Run the third-tier (sub-submenu) loop for categories that
-        have nested SubMenuItems (e.g., encryption methods).
+        """Show one menu level until the user goes back or quits."""
+        utils.clear_screen()
+        while True:
+            self.show_menu(title, entries, is_root)
+            try:
+                choice = self.ui.prompt(
+                    "ENTER CHOICE", menu_prompt=True
+                ).strip().lower()
+            except (KeyboardInterrupt, EOFError):
+                choice = "q"
 
-        Args:
-            category_key: Top-level menu key
-            sub_cat_key: Middle-tier SubMenuCategory key
-        """
-        exit_loop = False
-
-        while not exit_loop:
-            category = self.config.main_categories.get(category_key)
-            if not category:
+            if choice == "q":
+                utils.exit_application(self.ui)
+            if choice == "r" and not is_root:
                 return
 
-            sub_cat = category.submenu_categories.get(sub_cat_key)
-            if not sub_cat:
-                return
-
-            Utils.clear_screen(self)
-
-            # Display third-tier menu
-            self.display_sub_sub_menu(category_key, sub_cat_key)
-
-            selection = self.ui.prompt(
-                "ENTER CHOICE",
-                menu_prompt=True,
-            ).strip()
-            normalized = selection.lower()
-
-            if normalized in ["r"]:
-                logger.debug("User returned to submenu")
-                return
-
-            if normalized in ["q"]:
-                logger.info("User chose to exit from sub-submenu")
-                Utils.exit_application(self)
-                return
-
-            if normalized not in sub_cat.submenu_items.keys():
-                self.ui.error(
-                    "Invalid choice. Try again or press \"R\" to go back."
-                )
+            node = entries.get(choice)
+            if node is None:
+                utils.clear_screen()
+                self.ui.warning("Invalid choice. Please try again.")
                 continue
 
-            item = sub_cat.submenu_items[normalized]
-            logger.info(
-                f"Executing operation: "
-                f"[{category_key}][{sub_cat_key}][{normalized}] => "
-                f"{item.label}"
-            )
-
-            self._call_handler(menu_item=item)
-
-            if not self._ask_continue():
-                exit_loop = True
-                return
+            if children(node):
+                self.run_menu(node.label, children(node))
+            else:
+                self.run_action(node)
+                # Keep the results on screen until the user has read them
+                try:
+                    console.input("\nPress [ENTER] to continue...")
+                except (KeyboardInterrupt, EOFError):
+                    pass
+            utils.clear_screen()
 
 
-    @handle_exceptions()
-    def _ask_continue(self) -> bool:
-        """Ask user if they want to continue to main menu.
-
-        Returns:
-            True if user wants to continue, False to exit
-        """
-        response = self.ui.confirm(
-            "Return to previous menu?",
-            default="y"
-        )
-
-        if not response:
-            logger.info("The application was closed by the user")
-            Utils.exit_application(self)
-            return False
-
-        logger.info("User returned to the previous menu")
-        return True
-
-
-    @handle_exceptions()
-    def display_main_menu(self) -> None:
-        """Render the main menu using configuration."""
-        logger.info("Displaying main menu")
-
-        menu_table = Table(
-            box=None,
-            show_header=False,
-            header_style=self.config.header_style,
-            show_lines=False,
-            pad_edge=True,
-            padding=(0, 5, 0, 1),
-            caption_justify=self.config.credits_justify,
-            caption_style="grey66",
-            expand=False,
-            safe_box=True,
-        )
-
-        menu_table.add_row(
-            f"\n[light_goldenrod1]What do you want to do?\n"
-        )
-
-        # Display main categories (1-4)
-        for key in sorted(self.config.main_categories.keys()):
-            category = self.config.main_categories[key]
-            menu_table.add_row(
-                f"[white][{key}] [b][orange1]{category.label}[/][/b] "
-                f"[grey58][{category.description}]"
-            )
-
-        # Add quit option
-        menu_table.add_row()  # Blank row
-        menu_table.add_row("[Q] Quit the application")
-
-        # Blank line at end
-        menu_table.add_row()
-
-        # To put the main menu table inside a Panel for better formatting
-        menu_panel = Panel.fit(
-            renderable=menu_table,
-            title=(
-                f"[bright_blue]\n{self.config.app_name} (v.{self._version})"
-            ),
-            title_align="center",
-            subtitle=(
-                f"[grey74][dim][i]Written by: {self._author} | Last Updated: "
-                f"{self._last_updated}"
-            ),
-            subtitle_align="center",
-        )
-
-        console.print(menu_panel)
-
-
-    @handle_exceptions()
-    def display_sub_menu(self, category_key: str) -> None:
-        """Render the middle-tier submenu for a top-level category.
-
-        Args:
-            category_key: Key from main_categories
-            """
-        logger.info(f"User viewing submenu for category => {category_key}")
-        category = self.config.main_categories.get(category_key)
-        if not category:
-            self.ui.warning("An invalid category was selected")
-            return
-
-        sub_menu_table = Table(
-            box=None,
-            show_header=False,
-            header_style=self.config.header_style,
-            show_lines=False,
-            show_edge=False,
-            pad_edge=True,
-            padding=(0, 5, 0, 1),
-            expand=False,
-            safe_box=True,
-        )
-
-        sub_menu_table.add_row(f"\n[light_goldenrod1]Options:\n")
-
-        # ── Changed: iterate submenu_categories, not submenu_items ──
-        for sub_key in sorted(category.submenu_categories.keys()):
-            sub_cat = category.submenu_categories[sub_key]
-            sub_menu_table.add_row(
-                f"[white][{sub_key}] [b][orange1]{sub_cat.label}[/][/b] "
-                f"[grey58][{sub_cat.description}]"
-            )
-
-        sub_menu_table.add_row()
-
-        # Add back option
-        sub_menu_table.add_row(f"[R] Return to the main menu")
-
-        # Add exit option
-        sub_menu_table.add_row(f"[Q] Quit the application")
-
-        # Blank line at end
-        sub_menu_table.add_row()
-
-        # To put the main menu table inside a Panel for better formatting
-        sub_menu_panel = Panel.fit(
-            renderable=sub_menu_table,
-            title=(
-                f"[bright_blue][i]\n{category.label}"
-            ),
-            title_align="center",
-        )
-
-        console.print(sub_menu_panel)
-
-
-    @handle_exceptions()
-    def display_sub_sub_menu(
-            self,
-            category_key: str,
-            sub_cat_key: str
-    ) -> None:
-        """Render the third-tier (sub-submenu) for a specific SubMenuCategory.
-
-        Args:
-            category_key: Top-level menu key
-            sub_cat_key: Middle-tier SubMenuCategory key
-        """
-        logger.info(
-            f"User viewing sub-submenu for "
-            f"[{category_key}][{sub_cat_key}]"
-        )
-        category = self.config.main_categories.get(category_key)
-        if not category:
-            return
-
-        sub_cat = category.submenu_categories.get(sub_cat_key)
-        if not sub_cat:
-            return
-
-        sub_sub_table = Table(
-            box=None,
-            show_header=False,
-            header_style=self.config.header_style,
-            show_lines=False,
-            show_edge=False,
-            pad_edge=True,
-            padding=(0, 5, 0, 1),
-            expand=False,
-            safe_box=True,
-        )
-
-        sub_sub_table.add_row(f"\n[light_goldenrod1]Actions:\n")
-
-        for item_key in sorted(sub_cat.submenu_items.keys()):
-            item = sub_cat.submenu_items[item_key]
-            sub_sub_table.add_row(
-                f"[white][{item_key}] [b][orange1]{item.label}[/][/b] "
-                f"[grey58][{item.description}]"
-            )
-
-        sub_sub_table.add_row()
-        sub_sub_table.add_row("[R] Return to the previous menu")
-        sub_sub_table.add_row("[Q] Quit the application")
-        sub_sub_table.add_row()
-
-        sub_sub_panel = Panel.fit(
-            renderable=sub_sub_table,
-            title=(
-                f"[bright_blue][i]\n{sub_cat.label}"
-            ),
-            title_align="center",
-        )
-
-        console.print(sub_sub_panel)
-
-
-    @handle_exceptions()
     def main(self) -> None:
-        """Main application controller for the ENCRYPT/DECRYPT utility.
-
-        Orchestrates input/output operations and manages converter
-        subsystems. Provides menu-driven interface for various
-        encoding/decoding operations.
-        """
-        exit_program = False
-        while not exit_program:
-            # Clear the screen before showing MAIN MENU
-            Utils.clear_screen(self)
-
-            # Show the main app menu
-            self.display_main_menu()
-
-            # try:
-            selection = self.ui.prompt(
-                "ENTER CHOICE",
-                menu_prompt=True,
-            ).strip()
-
-            normalized = selection.lower()
-
-            # Check for quit
-            if normalized in ["q"]:
-                exit_program = True
-                Utils.exit_application(self)
-                break
-
-            # Validate main category
-            if normalized not in self.config.main_categories.keys():
-                self.ui.warning(
-                    "Invalid choice. Please enter 1-5 or 'Q' to quit."
-                )
-                continue
-
-            # Navigate to submenu
-            self.run_submenu_loop(normalized)
-
-            # After submenu returns, ask if want to continue in main menu
-            if not self._ask_continue():
-                exit_program = True
-                break
-
-            # except KeyboardInterrupt:
-            #     self.ui.warning(
-            #         "Program interrupted by user (Ctrl+C)..."
-            #     )
-            #     logger.info("Program interrupted by user (KeyboardInterrupt)")
-            #     exit_program = True
-            #     Utils.exit_application(self)
-            #     sys.exit(1)
-            # except EOFError:
-            #     self.ui.error("EOFError received. Exiting...")
-            #     logger.error("EOFError received. Program exited.")
-            #     exit_program = True
-            #     sys.exit(1)
+        """Run the interactive menu, starting at the top level."""
+        self.run_menu(
+            f"{self.config.app_name} (v.{__version__})",
+            self.config.main_categories,
+            is_root=True,
+        )
 
 
-if __name__ != "__main__":
-    pass
+def build_parser() -> argparse.ArgumentParser:
+    """Build the argument parser for the command-line subcommands."""
+    parser = argparse.ArgumentParser(
+        prog="toolbox",
+        description="Run without arguments for the interactive menu.",
+    )
+    commands = parser.add_subparsers(dest="command")
+
+    hash_ = commands.add_parser("hash", help="hash a file, folder or text")
+    hash_.add_argument("target")
+    hash_.add_argument("--text", action="store_true", help="hash TARGET itself")
+    hash_.add_argument("-r", "--recursive", action="store_true")
+    for name in ("md5", "sha1", "sha256", "sha512", "blake2b"):
+        hash_.add_argument(
+            f"--{name}", dest="algorithms", action="append_const", const=name
+        )
+
+    for action in ("encrypt", "decrypt"):
+        cmd = commands.add_parser(
+            action, help=f"{action} a file or folder with a password (AES-GCM)"
+        )
+        cmd.add_argument("target", type=Path)
+        cmd.add_argument("-o", "--output-dir", type=Path)
+        cmd.add_argument("-r", "--recursive", action="store_true")
+
+    convert = commands.add_parser("convert", help="convert encoded text")
+    convert.add_argument("input_type", choices=[
+        "ascii", "base64", "binary", "decimal_int", "decimal_str",
+        "hexadecimal", "morse_code", "octal",
+    ])
+    convert.add_argument("value")
+
+    for name, text in (
+        ("check", "compare file extensions with file headers"),
+        ("detect", "look for encrypted files"),
+    ):
+        cmd = commands.add_parser(name, help=text)
+        cmd.add_argument("target", type=Path)
+        cmd.add_argument("-r", "--recursive", action="store_true")
+
+    return parser
+
+
+def run_command(app: Main, args: argparse.Namespace) -> None:
+    """Run one command-line subcommand without the menu."""
+    target = getattr(args, "target", None)
+    is_text = getattr(args, "text", False)
+    if target is not None and not is_text and not Path(target).exists():
+        raise FileNotFoundError(f"Path not found => {target}")
+
+
+    def files() -> list:
+        """Return the target file, or the files inside the target folder."""
+        if Path(target).is_file():
+            return [Path(target)]
+        found = Path(target).rglob("*") if args.recursive else Path(target).iterdir()
+        return [f for f in found if f.is_file()]
+
+    if args.command == "hash":
+        from config.results import Results
+        hashing = app.module("hashing")
+        if is_text:
+            result = hashing.compute_string_hash(target, args.algorithms)
+        elif Path(target).is_file():
+            result = hashing.compute_file_hash(target, args.algorithms)
+        else:
+            result = hashing.compute_directory_hash(
+                target, args.algorithms, recursive=args.recursive
+            )
+        Results.print_hasher_results(hashing, results_dict=result)
+        if result.get("Validation OK") != "True":
+            sys.exit(1)
+
+    elif args.command in ("encrypt", "decrypt"):
+        aes = app.module("aes")
+        password = (
+            utils.get_confirmed_password(app.ui)
+            if args.command == "encrypt" else getpass("Password: ")
+        )
+        if target.is_file():
+            aes.aes_process_file(target, args.output_dir, password, args.command)
+        else:
+            aes.aes_process_folder(
+                target, args.output_dir, password, args.command, args.recursive
+            )
+            if aes.failed:
+                sys.exit(1)
+
+    elif args.command == "convert":
+        from config.results import Results
+        converter = app.module("encode_decode")
+        result = converter._build_conversion_dict(args.input_type, args.value)
+        Results.print_encode_decode_results_table(results_dict=result)
+        if not result["Validation OK"]:
+            sys.exit(1)
+
+    elif args.command == "check":
+        checker = app.module("file_checker")
+        results = [checker.scan_single_file(f) for f in files()]
+        checker.print_report(results, export=False)
+
+    else:
+        detector = app.module("detect")
+        results = [detector.inspect_file(f) for f in files()]
+        detector.print_detect_results_table(results, export=False)
+
+
+def cli(argv: list[str] | None = None) -> None:
+    """Run a subcommand if one was given, otherwise open the menu."""
+    args = build_parser().parse_args(argv)
+    app = Main()
+    logger.info(f"Version: {__version__}")
+    if not args.command:
+        app.main()
+        return
+    try:
+        run_command(app, args)
+    except KeyboardInterrupt:
+        app.ui.warning("Operation cancelled.")
+        sys.exit(130)
+    except Exception as err:
+        logger.exception(f"{args.command} failed => {err}.")
+        app.ui.error(f"{args.command} failed => {err}.")
+        sys.exit(1)
 
 
 if __name__ == "__main__":
-    app = Main()
-    try:
-        app.main()
-    except KeyboardInterrupt:
-        app.ui.warning("Program interrupted by user. Exiting...")
-        logger.info(
-            "KeyboardInterrupt => The program was interrupted by the user."
-        )
-        sys.exit(0)
-    except Exception as err:
-        logger.error(f"An unexpected error occured => {err}")
-        logger.error("Full traceback below:")
-        # Include traceback
-        logger.error(traceback.format_exc())
-
-        app.ui.error(f"Unexpected error => {err}")
-        app.ui.warning("Full traceback:")
-        # Shows exact line causing error
-        app.ui.info(traceback.format_exc())
-
-        sys.exit(1)
+    cli()

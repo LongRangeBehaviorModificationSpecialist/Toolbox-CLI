@@ -13,7 +13,8 @@ from typing import Any, Dict, List, Tuple
 # Imports from the main __init__.py file
 from .. import install
 from config.log_config import get_logger
-from utils import Utils, UIHandlerProtocol, RichUIHandler, get_time
+import utils
+from utils import UIHandlerProtocol, RichUIHandler, get_time
 
 
 logger = get_logger("detect")
@@ -31,6 +32,9 @@ class EncryptionDetector:
         # Suspected encryption
         "low_confidence": 7.60,
     }
+
+    # Below this many bytes, random data cannot reach the thresholds above
+    MIN_ENTROPY_SIZE = 1024
 
     # Known MIME types associated with standard encrypted payloads
     ENCRYPTION_MIME_TYPES = {
@@ -73,11 +77,14 @@ class EncryptionDetector:
         "zstd": b"\x28\xb5\x2f\xfd",
     }
 
+
     def __init__(self, ui: UIHandlerProtocol | None = None) -> None:
+        """Use the given UI handler, or create a Rich one."""
         self.ui = ui or RichUIHandler(get_time=get_time)
 
+
     def _calculate_entropy(self, data: bytes) -> float:
-        """Calculates Shannon entropy using vectorized NumPy operations."""
+        """Calculates Shannon entropy of the byte distribution."""
         if not data:
             return 0.0
 
@@ -94,6 +101,7 @@ class EncryptionDetector:
                 entropy -= probability * math.log2(probability)
 
         return entropy
+
 
     def _chi_square_test(self, data: bytes) -> float:
         """Perform chi-square test for uniform distribution.
@@ -121,6 +129,7 @@ class EncryptionDetector:
         # Higher = more uniform = more likely encrypted
         return 1.0 - normalized
 
+
     def _run_length_check(self, data: bytes, max_run: int = 100) -> bool:
         """Check for suspiciously long runs of identical bytes.
 
@@ -145,6 +154,7 @@ class EncryptionDetector:
                 run_length = 1
 
         return True
+
 
     def _sample_regions(
             self,
@@ -178,12 +188,17 @@ class EncryptionDetector:
 
         return samples
 
+
     def _handle_inspect_file(self) -> None:
+        """Prompt for one or more file paths and check them for encryption."""
         raw_input = self.ui.prompt(
             "Enter the file path(s) of the file to be checked "
             "(separated by spaces)"
         )
-        paths = [Path(p) for p in split(raw_input)]
+        # posix=False keeps the backslashes in Windows paths
+        paths = [
+            Path(p.strip("\"'")) for p in split(raw_input, posix=False)
+        ]
 
         if not paths:
             self.ui.warning("No files provided")
@@ -192,6 +207,7 @@ class EncryptionDetector:
         logger.info(f"The file path(s) were entered as => '{raw_input}'")
 
         self.scan_files(file_paths=paths)
+
 
     def inspect_file(
             self,
@@ -298,6 +314,15 @@ class EncryptionDetector:
                 result["detected_format"] = description
                 return result
 
+            too_small = result["file_size"] < self.MIN_ENTROPY_SIZE
+            if too_small or (
+                result["avg_entropy"] < self.ENTROPY_THRESHOLDS["low_confidence"]
+            ):
+                result["detected_format"] = (
+                    "Too small to judge" if too_small else "Likely Unencrypted"
+                )
+                return result
+
             # Chi-square uniformity test
             chi_uniformity = self._chi_square_test(first_sample)
             result["chi_square_uniformity"] = round(chi_uniformity, 4)
@@ -400,6 +425,7 @@ class EncryptionDetector:
 
         return result
 
+
     def scan_files(self, file_paths: List[Path]) -> List[Dict[str, Any]]:
         """Scans one or more files and prints the results table."""
         results = []
@@ -418,15 +444,15 @@ class EncryptionDetector:
         """Scans all files within a directory and reports encryption
         statuses.
         """
-        path_input = self.ui.prompt(
-            "Enter the file path(s) of the file to be checked "
-            "(separated by spaces)"
-        ).strip("\"'")
+        path_input = utils.ask_path(
+            self.ui, "Enter the directory to be checked",
+            Path.exists, "file or directory"
+        )
         path = Path(path_input)
-        logger.info(f"The target_dir was entered as => '{path}'")
+        logger.info(f"The target_dir was entered as => '{path}'.")
 
         if not path.exists():
-            warn_msg = f"The input path does not exist => '{path}'"
+            warn_msg = f"The input path does not exist => '{path}'."
             self.ui.error(warn_msg)
             logger.warning(warn_msg)
             return
@@ -435,15 +461,15 @@ class EncryptionDetector:
             files = [path]
 
         elif path.is_dir():
-            recursive = Utils.select_recursive_option(self)
-            logger.info(f"The recursive option was set to => '{recursive}'")
+            recursive = utils.select_recursive_option(self.ui)
+            logger.info(f"The recursive option was set to => '{recursive}'.")
 
             if recursive:
                 files = [f for f in path.rglob("*") if f.is_file()]
-                self.ui.info(f"Found {len(files)} files (recursive scan)")
+                self.ui.info(f"Found {len(files)} files (recursive scan).")
             else:
                 files = [f for f in path.iterdir() if f.is_file()]
-                self.ui.info(f"Found {len(files)} files (top-level only)")
+                self.ui.info(f"Found {len(files)} files (top-level only).")
 
             # Optionally filter by extension
             filter_ext = self.ui.prompt(
@@ -455,24 +481,26 @@ class EncryptionDetector:
                 ext_set = {ext.strip().lower() for ext in filter_ext.split()}
                 files = [f for f in files if f.suffix.lower() in ext_set]
                 self.ui.info(
-                    f"Filtered to {len(files)} files matching extensions"
+                    f"Filtered to {len(files)} files matching extensions."
                 )
 
         else:
-            self.ui.error(f"Not a valid file or directory => {path}")
-            logger.error(f"Not a valid file or directory => '{path}'")
+            self.ui.error(f"Not a valid file or directory => '{path}'.")
+            logger.error(f"Not a valid file or directory => '{path}'.")
             return
 
         if not files:
-            self.ui.warning("No files found to scan")
-            logger.warning("No files found to scan")
+            self.ui.warning("No files found to scan.")
+            logger.warning("No files found to scan.")
             return
 
         self.scan_files(file_paths=files)
 
+
     def print_detect_results_table(
             self,
-            results: List[Dict[str, Any]]
+            results: List[Dict[str, Any]],
+            export: bool = True
     ) -> None:
         """Renders analysis results using Rich tables with enhanced
         encryption detection data.
@@ -499,7 +527,7 @@ class EncryptionDetector:
                     "-",
                     "[bold red]Error[/bold red]",
                     "0%",
-                    "-"
+                    "-",
                 )
                 continue
 
@@ -587,7 +615,7 @@ class EncryptionDetector:
         )
         self.ui.info(f"  Errors: [bright_yellow]{error_count}")
 
-        if results:
+        if results and export:
             export = self.ui.confirm("Export results to CSV?")
 
             if export:
@@ -603,13 +631,14 @@ class EncryptionDetector:
 
                 try:
                     csv_path = self.export_results_csv(results, output_path)
-                    export_msg = f"Results exported to => '{csv_path}'"
+                    export_msg = f"Results exported to => '{csv_path}'."
                     self.ui.success(export_msg)
                     logger.info(export_msg)
                 except Exception as err:
-                    export_err_msg = f"Failed to export CSV => {err}"
+                    export_err_msg = f"Failed to export CSV => {err}."
                     self.ui.error(export_err_msg)
                     logger.error(export_err_msg)
+
 
     def export_results_csv(
             self,

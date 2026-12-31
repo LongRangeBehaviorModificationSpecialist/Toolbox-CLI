@@ -5,7 +5,7 @@
 from dataclasses import dataclass, field
 from enum import Enum
 from rich.console import Console
-from typing import Any, Callable, Dict, Optional, Union
+from typing import Any, Dict, Optional, Union
 
 
 console = Console()
@@ -56,7 +56,6 @@ class SubMenuItem:
     handler_module: str = None
     handler_method: str = None
     handler_kwargs: Dict[str, Any] = field(default_factory=dict)
-    handler_callable: Optional[Callable] = None
 
 
 @dataclass
@@ -64,10 +63,10 @@ class SubMenuCategory:
     """
     Middle tier menu entry.
 
-    If `handler_module` and `handler_method` are set, this category
+    If 'handler_module' and 'handler_method' are set, this category
         acts as a leaf node and calls the handler directly.
 
-    Otherwise, the user is presented with `submenu_items`.
+    Otherwise, the user is presented with 'submenu_items'.
     """
     key: str
     label: str
@@ -83,7 +82,6 @@ class SubMenuCategory:
     handler_module: Optional[str] = None
     handler_method: Optional[str] = None
     handler_kwargs: Dict[str, Any] = field(default_factory=dict)
-    handler_callable: Optional[Callable] = None
 
 
 @dataclass
@@ -119,7 +117,8 @@ class AppConfig:
     main_categories: Dict[str, MainMenuCategory] = field(default_factory=dict)
     # Special actions (exit, help, etc.)
     special_actions: Dict[str, str] = field(default_factory=lambda: {
-        "q": "EXIT", "r": "BACK"
+        "q": "EXIT",
+        "r": "BACK",
     })
     back_prompt: str = "Back to main menu?"
     exit_message: str = "Exiting... Goodbye!"
@@ -130,6 +129,7 @@ class AppConfig:
 # MAIN MENU CONFIGURATION
 #
 # ========================
+
 
 # Configure main categories first
 MAIN_CATEGORIES_CONFIG = {
@@ -353,7 +353,7 @@ MAIN_CATEGORIES_CONFIG = {
                         key="1",
                         label="Examine single file",
                         description="Check entropy for a single file",
-                        handler_module="DETECT",
+                        handler_module="detect",
                         handler_method="_handle_inspect_file"
                     ),
                     # LEVEL 2 menu item
@@ -361,7 +361,7 @@ MAIN_CATEGORIES_CONFIG = {
                         key="2",
                         label="Examine directory for encrypted files",
                         description="Check entropy for all files in a folder",
-                        handler_module="DETECT",
+                        handler_module="detect",
                         handler_method="scan_directory"
                     ),
                 }
@@ -577,5 +577,5 @@ __all__ = [
     "AppConfig",
     "MAIN_CATEGORIES_CONFIG",
     "GLOBAL_CONFIG",
-    "MAIN_MENU_CATEGORIES"
+    "MAIN_MENU_CATEGORIES",
 ]

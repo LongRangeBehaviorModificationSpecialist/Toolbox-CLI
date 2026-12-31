@@ -2,7 +2,6 @@
 
 argon2-cffi >= 25.1.0
 cryptography == 49.0.0
-numpy >= 1.26.4
 python-gnupg == 0.5.6
 python-magic-bin == 0.4.14
 rich >= 11.0.0

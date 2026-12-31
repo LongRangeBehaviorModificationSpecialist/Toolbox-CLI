@@ -37,7 +37,8 @@ TZ_AVAILABLE = True
 
 from . import install
 from config.log_config import get_logger
-from utils import Utils, UIHandlerProtocol, RichUIHandler, get_time
+import utils
+from utils import UIHandlerProtocol, RichUIHandler, get_time
 
 
 logger = get_logger("time_converter")
@@ -58,6 +59,7 @@ class DecodeResult:
             target_tz: Optional[str] = None,
             local_time: Optional[datetime] = None
     ) -> None:
+        """Store one decoded interpretation of a timestamp."""
         self.datetime = dt
         self.format = fmt
         self.confidence = confidence
@@ -69,6 +71,7 @@ class DecodeResult:
 
 
     def to_dict(self) -> dict:
+        """Return the result as a dictionary with formatted date strings."""
         return {
             "datetime": self.datetime.isoformat(),
             "format": self.format,
@@ -88,6 +91,7 @@ class DecodeResult:
 
     @staticmethod
     def _format_human(dt: datetime, style: str = "iso") -> str:
+        """Format a datetime in the named style, defaulting to verbose."""
         styles = {
             "iso": dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "verbose": dt.strftime("%A, %B %d, %Y at %I:%M:%S %p UTC"),
@@ -108,6 +112,7 @@ class AmbiguityReport:
             recommendation: Optional[str] = None,
             notes: Optional[str] = None
     ) -> None:
+        """Store all the interpretations found for one input."""
         self.interpretations = interpretations
         self.is_ambiguous = is_ambiguous
         self.recommendation = recommendation
@@ -115,6 +120,14 @@ class AmbiguityReport:
 
 
     def to_dict(self) -> dict:
+        """Return the report as a dictionary.
+
+        Args:
+            None.
+
+        Returns:
+            dict of values.
+        """
         return {
             "ambiguous": self.is_ambiguous,
             "interpretation_count": len(self.interpretations),
@@ -125,19 +138,25 @@ class AmbiguityReport:
 
 
     def __str__(self) -> str:
+        """Return the report as readable multi-line text."""
         lines = []
         header = "AMBIGUOUS" if self.is_ambiguous else "UNAMBIGUOUS"
-        lines.append(f"[{header}] {len(self.interpretations)} valid interpretation(s) found")
+        lines.append(
+            f"[{header}] {len(self.interpretations)} valid "
+            "interpretation(s) found."
+        )
         if self.recommendation:
             lines.append(f"Recommendation: {self.recommendation}")
         if self.notes:
             lines.append(f"Notes: {self.notes}")
         lines.append("")
         for i, interp in enumerate(self.interpretations, 1):
-            lines.append(f"  #{i} {interp['format']:<20} "
-                        f"(endian: {interp.get('endianness', 'N/A'):<6}) "
-                        f"=> {interp['datetime']} "
-                        f"[confidence: {interp['confidence']:.1f}%]")
+            lines.append(
+                f"  #{i} {interp['format']:<20} "
+                f"(endian: {interp.get('endianness', 'N/A'):<6}) "
+                f"=> {interp['datetime']} "
+                f"[confidence: {interp['confidence']:.1f}%]"
+            )
         return "\n".join(lines)
 
 
@@ -180,6 +199,7 @@ class TimestampConverter:
 
 
     def __init__(self, ui: UIHandlerProtocol | None = None) -> None:
+        """Set the UI handler and start an empty conversion history."""
         self.ui = ui or RichUIHandler(get_time=get_time)
         self.conversion_history = []
         self.last_endianness_used = None
@@ -188,8 +208,9 @@ class TimestampConverter:
     # --- PUBLIC API
 
     def _handle_time_decode_encode(self, method: str) -> None:
+        """Run the interactive decode or encode flow named by method."""
         if method == "decode":
-            ts_input = Utils.get_time_converter_input(self, method="decode")
+            ts_input = utils.get_time_converter_input(self.ui, method="decode")
             if not ts_input:
                 self.ui.warning("No input provided.")
 
@@ -204,12 +225,12 @@ class TimestampConverter:
                 self.ui.success("Decoding Successful:")
                 self.ui.info(
                     f"Format Detected".ljust(25) + "=>   [bright_blue]"
-                    f"{result['format']}"
+                    f"{result['format']}."
                 )
                 if result.get("endianness") and result["endianness"] != "N/A":
                     self.ui.info(
                         f"Endianness".ljust(25) + "=>   [bright_blue]"
-                        f"{result['endianness'].title()}"
+                        f"{result['endianness'].title()}."
                     )
 
                 conf = result.get("confidence", 0)
@@ -257,7 +278,7 @@ class TimestampConverter:
                 self.ui.error(f"DECODE FAILED => {err}")
 
         else:
-            dt_input = Utils.get_time_converter_input(self, method="encode")
+            dt_input = utils.get_time_converter_input(self.ui, method="encode")
             if not dt_input:
                 self.ui.warning("No input provided.")
                 return
@@ -327,7 +348,7 @@ class TimestampConverter:
 
         Args:
             timestamp: Input as string, integer, float, or hex string.
-            target_tz: Optional timezone name (e.g. "America/New_York") for
+            target_tz: Optional timezone name (e.g. 'America/New_York') for
                 local time display. Requires Python 3.9+ or
                 backports.zoneinfo.
 
@@ -393,7 +414,7 @@ class TimestampConverter:
             except Exception:
                 continue
 
-        raise ValueError(f"Unable to parse timestamp => {timestamp}")
+        raise ValueError(f"Unable to parse timestamp => '{timestamp}'.")
 
 
     def encode(
@@ -405,9 +426,9 @@ class TimestampConverter:
         formats.
 
         Args:
-            datetime_str: Input like "2025-12-09 16:23:45.456"
-            target_format: One of "unix", "unix_ms", "windows", "apple",
-                "hfs_plus", "ms_dos", "ticks", "all"
+            datetime_str: Input like '2025-12-09 16:23:45.456'.
+            target_format: One of 'unix', 'unix_ms', 'windows', 'apple',
+                'hfs_plus', 'ms_dos', 'ticks', 'all'.
 
         Returns:
             Dictionary mapping format names to encoded values (with hex).
@@ -585,7 +606,14 @@ class TimestampConverter:
     def _relative_time(self, dt: datetime) -> str:
         """Generate human-friendly relative time string.
 
-        Examples: "3 minutes ago", "in 2 days", "just now", "5 years ago".
+        Args:
+            dt: the datetime object
+
+        Returns:
+            The relative time between the provided datetime object and
+            the current date/time.
+
+            Examples: '3 minutes ago', 'in 2 days', 'just now', '5 years ago'.
         """
         now = datetime.now(timezone.utc)
         delta = dt - now
@@ -630,16 +658,16 @@ class TimestampConverter:
         """Multi-factor confidence scoring algorithm.
 
         Factors:
-            1. Recency bonus: timestamps closer to "now" score higher
-                (most real-world timestamps are recent)
+            1. Recency bonus: timestamps closer to 'now' score higher
+                (most real-world timestamps are recent).
             2. Range centerness: values centered in the valid range score
-                higher (avoids edge-case false positives)
+                higher (avoids edge-case false positives).
             3. Structure validity: packed formats checked for valid component
-                ranges
+                ranges.
             4. Integer/roundness check: clean integers slightly more likely
-                ntentional
-            5. Penalty: dates before 1990 or after 2050 reduce confidence
-            6. Bonus: dates within ±2 years of now get strong boost
+                intentional.
+            5. Penalty: dates before 1990 or after 2050 reduce confidence.
+            6. Bonus: dates within ±2 years of now get strong boost.
 
         Returns:
             Float between 0 and 100.
@@ -768,15 +796,15 @@ class TimestampConverter:
         """Treat as hex if explicit 0x prefix OR contains hex letters (a-f)"""
         if not value:
             return False
-        clean = value.lower().replace('_', '')
+        clean = value.lower().replace("_", "")
 
         # Explicit 0x prefix => always hex
-        if clean.startswith('0x'):
-            return all(c in '0123456789abcdef' for c in clean[2:]) and len(clean[2:]) > 0
+        if clean.startswith("0x"):
+            return all(c in "0123456789abcdef" for c in clean[2:]) and len(clean[2:]) > 0
 
         # No prefix => only hex if it contains at least one hex letter (a-f)
-        if any(c in 'abcdef' for c in clean):
-            return all(c in '0123456789abcdef' for c in clean) and len(clean) > 0
+        if any(c in "abcdef" for c in clean):
+            return all(c in "0123456789abcdef" for c in clean) and len(clean) > 0
 
         # Pure digits with no prefix => NOT hex, treat as decimal
         return False
@@ -840,6 +868,7 @@ class TimestampConverter:
     # --- VALIDATORS (return: is_valid, converted_value, reason)
 
     def _get_validators(self):
+        """Return (format name, validator) pairs for numeric input."""
         return [
             ("unix_seconds", self._validate_unix_seconds),
             ("unix_milliseconds", self._validate_unix_ms),
@@ -854,12 +883,14 @@ class TimestampConverter:
 
 
     def _validate_unix_seconds(self, v: int) -> Tuple[bool, float, str]:
+        """Check whether a value is in the Unix seconds range."""
         lo, hi = self.VALID_UNIX_SECONDS_RANGE
         ok = lo <= v <= hi
         return ok, float(v), f"Range [{lo}, {hi}]" if ok else "Out of range"
 
 
     def _validate_unix_ms(self, v: int) -> Tuple[bool, float, str]:
+        """Check a value as Unix milliseconds, falling back to microseconds."""
         lo, hi = self.VALID_UNIX_MS_RANGE
         if lo <= v <= hi:
             return True, v / 1000, "Valid Unix milliseconds"
@@ -870,12 +901,14 @@ class TimestampConverter:
 
 
     def _validate_unix_us(self, v: int) -> Tuple[bool, float, str]:
+        """Check whether a value is in the Unix microseconds range."""
         lo, hi = self.VALID_UNIX_US_RANGE
         ok = lo <= v <= hi
         return ok, v / 1_000_000, f"Range [{lo}, {hi}]" if ok else "Out of range"
 
 
     def _validate_windows(self, v: int) -> Tuple[bool, float, str]:
+        """Check whether a value is in the Windows FILETIME range."""
         lo, hi = self.VALID_WINDOWS_RANGE
         ok = lo <= v <= hi
         seconds = v / self.HUNDRED_NANOSECONDS_PER_SECOND
@@ -883,22 +916,26 @@ class TimestampConverter:
 
 
     def _validate_chrome(self, v: int) -> Tuple[bool, float, str]:
+        """Check a Chrome timestamp using the Windows FILETIME rules."""
         return self._validate_windows(v)
 
 
     def _validate_apple(self, v: float) -> Tuple[bool, float, str]:
+        """Check whether a value is in the Apple Cocoa range."""
         lo, hi = self.VALID_APPLE_RANGE
         ok = lo <= v <= hi
         return ok, float(v), f"Range [{lo}, {hi}]" if ok else "Out of range"
 
 
     def _validate_hfs_plus(self, v: int) -> Tuple[bool, float, str]:
+        """Check whether a value is in the HFS+ range."""
         lo, hi = self.VALID_HFS_PLUS_RANGE
         ok = lo <= v <= hi
         return ok, float(v), f"Range [{lo}, {hi}]" if ok else "Out of range"
 
 
     def _validate_ms_dos(self, v: int) -> Tuple[bool, dict, str]:
+        """Check whether a 32-bit value unpacks to a plausible MS-DOS date."""
         if 0 < v <= 0xFFFFFFFF:
             try:
                 date_part = (v >> 16) & 0xFFFF
@@ -918,6 +955,7 @@ class TimestampConverter:
 
 
     def _validate_ticks(self, v: int) -> Tuple[bool, float, str]:
+        """Check whether a value is in the .NET ticks range."""
         lo, hi = self.VALID_TICKS_RANGE
         ok = lo <= v <= hi
         seconds_from_year1 = v / self.TICKS_PER_SECOND
@@ -933,6 +971,7 @@ class TimestampConverter:
     # --- DETECTORS (for non-hex path; return raw_value or None)
 
     def _get_detectors(self):
+        """Return (format name, detector) pairs for any input string."""
         return [
             ("unix_seconds", self._detect_unix_seconds),
             ("unix_milliseconds", self._detect_unix_ms),
@@ -948,6 +987,7 @@ class TimestampConverter:
 
 
     def _detect_apple(self, value: str) -> Optional[float]:
+        """Return Apple Cocoa seconds if the value fits, else None."""
         try:
             v = float(value)
             if self.VALID_APPLE_RANGE[0] <= v <= self.VALID_APPLE_RANGE[1]:
@@ -958,10 +998,21 @@ class TimestampConverter:
 
 
     def _detect_chrome(self, value: str) -> Optional[float]:
+        """Return seconds for a Chrome timestamp, else None."""
         return self._detect_windows(value)
 
 
     def _detect_date_string(self, value: str) -> Optional[datetime]:
+        """Parse a date string in one of the known layouts, else return None.
+
+        Args:
+            value [str]: checked against the 'format' list to see if the input
+                string is in one of the proper formats.
+
+        Returns:
+            datetime object from the input value.  If not matching a known
+                format, None is returned.
+        """
         formats = [
             "%Y-%m-%d %H:%M:%S.%f",
             "%Y-%m-%d %H:%M:%S",
@@ -986,6 +1037,7 @@ class TimestampConverter:
 
 
     def _detect_hfs_plus(self, value: str) -> Optional[float]:
+        """Return HFS+ seconds if the value fits, else None."""
         try:
             v = int(float(value))
             if self.VALID_HFS_PLUS_RANGE[0] <= v <= self.VALID_HFS_PLUS_RANGE[1]:
@@ -996,7 +1048,11 @@ class TimestampConverter:
 
 
     def _detect_iso(self, value: str) -> Optional[datetime]:
-        patterns = [r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}", r"^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}"]
+        """Parse an ISO-style date string as UTC, else return None."""
+        patterns = [
+            r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}",
+            r"^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}"
+        ]
         for p in patterns:
             if re.match(p, value):
                 try:
@@ -1012,6 +1068,7 @@ class TimestampConverter:
 
 
     def _detect_ms_dos(self, value: str) -> Optional[dict]:
+        """Return the MS-DOS date and time parts if valid, else None."""
         try:
             v = int(float(value))
             ok, dos_dict, _ = self._validate_ms_dos(v)
@@ -1023,6 +1080,7 @@ class TimestampConverter:
 
 
     def _detect_ticks(self, value: str) -> Optional[float]:
+        """Return seconds for a .NET ticks value, else None."""
         try:
             v = int(float(value))
             if self.VALID_TICKS_RANGE[0] <= v <= self.VALID_TICKS_RANGE[1]:
@@ -1033,6 +1091,7 @@ class TimestampConverter:
 
 
     def _detect_unix_seconds(self, value: str) -> Optional[float]:
+        """Return Unix seconds if the value fits, else None."""
         try:
             v = int(float(value))
             if self.VALID_UNIX_SECONDS_RANGE[0] <= v <= self.VALID_UNIX_SECONDS_RANGE[1]:
@@ -1043,6 +1102,9 @@ class TimestampConverter:
 
 
     def _detect_unix_ms(self, value: str) -> Optional[float]:
+        """Return Unix seconds from a millisecond or microsecond value, else
+        None.
+        """
         try:
             v = int(float(value))
             if self.VALID_UNIX_MS_RANGE[0] <= v <= self.VALID_UNIX_MS_RANGE[1]:
@@ -1055,6 +1117,7 @@ class TimestampConverter:
 
 
     def _detect_windows(self, value: str) -> Optional[float]:
+        """Return seconds for a Windows FILETIME value, else None."""
         try:
             v = int(float(value))
             if self.VALID_WINDOWS_RANGE[0] <= v <= self.VALID_WINDOWS_RANGE[1]:
@@ -1071,6 +1134,7 @@ class TimestampConverter:
             raw_value,
             format_name: str
     ) -> datetime:
+        """Turn a detector's raw value into a datetime for its format."""
         if format_name in (
             "unix_seconds",
             "unix_milliseconds",
@@ -1119,6 +1183,7 @@ class TimestampConverter:
     # --- ENCODING HELPERS
 
     def _parse_input_datetime(self, datetime_str: str) -> datetime:
+        """Parse a user-entered datetime string."""
         formats = [
             "%Y-%m-%d %H:%M:%S.%f",
             "%Y-%m-%d %H:%M:%S",
@@ -1142,6 +1207,7 @@ class TimestampConverter:
 
 
     def _dt_to_windows_filetime(self, dt: datetime) -> int:
+        """Convert a datetime to a Windows FILETIME."""
         return (
             int(
                 (dt - self.WINDOWS_EPOCH).total_seconds() *
@@ -1151,10 +1217,12 @@ class TimestampConverter:
 
 
     def _dt_to_hfs_plus(self, dt: datetime) -> int:
+        """Convert a datetime to HFS+ seconds."""
         return int((dt - self.HFS_PLUS_EPOCH).total_seconds())
 
 
     def _dt_to_ms_dos(self, dt: datetime) -> int:
+        """Pack a datetime into the 32-bit MS-DOS format."""
         if dt.year < 1980 or dt.year > 2107:
             raise ValueError(f"Year {dt.year} outside DOS range (1980-2107)")
         date_part = ((dt.year - 1980) << 9) | (dt.month << 5) | dt.day
@@ -1163,6 +1231,7 @@ class TimestampConverter:
 
 
     def _dt_to_microsoft_ticks(self, dt: datetime) -> int:
+        """Convert a datetime to .NET ticks."""
         return (
             int(
                 (dt - self.NET_EPOCH).total_seconds() *
@@ -1174,6 +1243,7 @@ class TimestampConverter:
     # --- UTILITY METHODS
 
     def _normalize_input(self, timestamp: str | int | float) -> str:
+        """Return the timestamp input as a stripped string."""
         if isinstance(timestamp, (int, float)):
             return str(int(timestamp))
         elif isinstance(timestamp, str):
@@ -1188,6 +1258,7 @@ class TimestampConverter:
             original: str | int | float,
             result: datetime
     ):
+        """Add a conversion to the history, keeping the last 100."""
         self.conversion_history.append({
             "method": method,
             "original": str(original)[:50],
@@ -1198,16 +1269,19 @@ class TimestampConverter:
 
 
     def get_conversion_history(self) -> list:
+        """Return the last 10 conversions."""
         return self.conversion_history[-10:]
 
 
     def format_human_readable(self, dt: datetime, style: str = "iso") -> str:
+        """Format a datetime in the named style."""
         return DecodeResult._format_human(dt, style)
 
 
 # --- INTERACTIVE CLI
 
     def display_menu(self) -> None:
+        """Print the standalone converter menu."""
         print("🕐  UNIVERSAL TIMESTAMP CONVERTER v3.0")
         print("   Decode · Encode · Ambiguity · Timezones · Relative Time   ")
         print("""
@@ -1245,33 +1319,53 @@ class TimestampConverter:
         """
         # Mapping: user-friendly abbreviation => IANA timezone name
         ZONE_MAP = {
-            'UTC':   'UTC',
-            'GMT':   'UTC',
-            'EST':   'America/New_York',      # Eastern (handles EST/EDT automatically)
-            'EDT':   'America/New_York',
-            'CST':   'America/Chicago',       # Central
-            'CDT':   'America/Chicago',
-            'MST':   'America/Denver',        # Mountain
-            'MDT':   'America/Denver',
-            'PST':   'America/Los_Angeles',   # Pacific
-            'PDT':   'America/Los_Angeles',
-            'AKST':  'America/Anchorage',     # Alaska
-            'HST':   'Pacific/Honolulu',      # Hawaii
-            'BST':   'Europe/London',        # British Summer Time
-            'IND':   'Asia/Kolkata',         # India
-            'JST':   'Asia/Tokyo',            # Japan
-            'KST':   'Asia/Seoul',           # Korea
-            'IRL':   'Europe/Dublin',        # Irish
-            'CEST':  'Europe/Paris',         # Central European Summer
-            'CET':   'Europe/Paris',         # Central European
-            'EEST':  'Europe/Athens',        # Eastern European Summer
-            'EET':   'Europe/Athens',        # Eastern European
-            'GST':   'Asia/Dubai',           # Gulf
-            'AEST':  'Australia/Sydney',     # Australian Eastern
-            'AEDT':  'Australia/Sydney',
-            'NZST':  'Pacific/Auckland',     # New Zealand
-            'BRT':   'America/Sao_Paulo',    # Brazil
-            'ART':   'America/Argentina/Buenos_Aires',  # Argentina
+            "UTC": "UTC",
+            "GMT": "UTC",
+            # Eastern (handles EST/EDT automatically)
+            "EST": "America/New_York",
+            "EDT": "America/New_York",
+            # United States Central
+            "CST": "America/Chicago",
+            "CDT": "America/Chicago",
+            # United States Mountain
+            "MST": "America/Denver",
+            "MDT": "America/Denver",
+            # United States Pacific
+            "PST": "America/Los_Angeles",
+            "PDT": "America/Los_Angeles",
+            # United States Alaska
+            "AKST": "America/Anchorage",
+            # United States Hawaii
+            "HST": "Pacific/Honolulu",
+            # British Summer Time
+            "BST": "Europe/London",
+            # India
+            "IND": "Asia/Kolkata",
+            # Japan
+            "JST": "Asia/Tokyo",
+            # Korea
+            "KST": "Asia/Seoul",
+            # Irish
+            "IRL": "Europe/Dublin",
+            # Central European Summer
+            "CEST": "Europe/Paris",
+            # Central European
+            "CET": "Europe/Paris",
+            # Eastern European Summer
+            "EEST": "Europe/Athens",
+            # Eastern European
+            "EET": "Europe/Athens",
+            # Gulf
+            "GST": "Asia/Dubai",
+            # Australian Eastern
+            "AEST": "Australia/Sydney",
+            "AEDT": "Australia/Sydney",
+            # New Zealand
+            "NZST": "Pacific/Auckland",
+            # Brazil
+            "BRT": "America/Sao_Paulo",
+            # Argentina
+            "ART": "America/Argentina/Buenos_Aires",
         }
 
         while True:
@@ -1305,7 +1399,8 @@ class TimestampConverter:
                 )
 
 
-    def run_interactive_session(self):
+    def run_interactive_session(self) -> None:
+        """Run the standalone converter menu until the user exits."""
         converter = TimestampConverter()
 
         while True:
@@ -1354,13 +1449,23 @@ class TimestampConverter:
                         conf_label = "🟡 Medium"
                     else:
                         conf_label = "🔴 Low"
-                    self.ui.info(f"Confidence         : {conf:.1f}% ({conf_label})")
+                    self.ui.info(
+                        f"Confidence         : {conf:.1f}% ({conf_label})"
+                    )
 
-                    self.ui.info(f"Datetime (UTC)     : {result['iso_format']}")
-                    self.ui.info(f"Human Readable     : {result['human_readable']}")
-                    self.ui.info(f"Relative Time      : {result['relative_time']}")
+                    self.ui.info(
+                        f"Datetime (UTC)     : {result['iso_format']}"
+                    )
+                    self.ui.info(
+                        f"Human Readable     : {result['human_readable']}"
+                    )
+                    self.ui.info(
+                        f"Relative Time      : {result['relative_time']}"
+                    )
                     if result.get("raw_value"):
-                        self.ui.info(f"Raw Value Used     : {result['raw_value']}")
+                        self.ui.info(
+                            f"Raw Value Used     : {result['raw_value']}"
+                        )
 
                     if result.get("local_time"):
                         self.ui.info(
@@ -1369,7 +1474,7 @@ class TimestampConverter:
                         )
 
                 except ValueError as err:
-                    self.ui.error(f"DECODE FAILED => {err}")
+                    self.ui.error(f"DECODE FAILED => {err}.")
 
             elif choice == "2":  # ENCODE
                 print("🔧 TIMESTAMP ENCODER")
@@ -1404,8 +1509,12 @@ class TimestampConverter:
                     results = converter.encode(dt_input, target)
 
                     self.ui.info("ENCODING RESULTS")
-                    self.ui.info(f"Original Datetime : {results['human_readable']}")
-                    self.ui.info(f"ISO Format        : {results['input_datetime']}\n")
+                    self.ui.info(
+                        f"Original Datetime : {results['human_readable']}"
+                    )
+                    self.ui.info(
+                        f"ISO Format        : {results['input_datetime']}\n"
+                    )
 
                     for key, value in sorted(results.items()):
                         if key not in ("human_readable", "input_datetime"):
@@ -1479,6 +1588,7 @@ class TimestampConverter:
                 )
 
                 batch = []
+
                 while True:
                     line = input("> ").strip()
                     if not line and batch:
@@ -1518,7 +1628,8 @@ class TimestampConverter:
                         print(row)
                     except ValueError as err:
                         print(
-                            f"{inp:<30} {'ERROR':<20} {'N/A':<8} {str(err)[:40]}"
+                            f"{inp:<30} {'ERROR':<20} {'N/A':<8} "
+                            f"{str(err)[:40]}"
                         )
 
             elif choice == "5":  # FORMAT INFO
@@ -1539,7 +1650,8 @@ class TimestampConverter:
                 print(f"Invalid choice => '{choice}'. Please enter 1-7.")
 
 
-def _display_format_info():
+def _display_format_info() -> None:
+    """Print a description of each supported timestamp format."""
     print("📋 SUPPORTED TIMESTAMP FORMATS")
 
     formats = {
@@ -1617,7 +1729,8 @@ def _display_format_info():
     )
 
 
-def _run_test_suite(converter: TimestampConverter):
+def _run_test_suite(converter: TimestampConverter) -> None:
+    """Decode sample timestamps and print the outcomes."""
     print("🧪 RUNNING TEST SUITE")
 
     test_cases = [
@@ -1682,6 +1795,7 @@ def quick_decode(
         timestamp: str | int | float,
         target_tz: Optional[str] = None
 ) -> str:
+    """Decode a timestamp into a one-line summary."""
     converter = TimestampConverter()
     result = converter.decode(timestamp, target_tz=target_tz)
     parts = [result["iso_format"]]
@@ -1695,6 +1809,7 @@ def quick_decode(
 
 
 def quick_encode(datetime_str: str, format_name: str = "unix") -> int:
+    """Encode a datetime string and return the value for one format."""
     converter = TimestampConverter()
     results = converter.encode(datetime_str, format_name)
     key_map = {

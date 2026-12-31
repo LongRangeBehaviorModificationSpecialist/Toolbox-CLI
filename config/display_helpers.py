@@ -25,11 +25,11 @@ def escape_for_display(text: str, max_length: Optional[int] = None) -> str:
         str: The display-safe text.
 
     Example:
-        >>> escape_for_display("a\nb")
+        >>> escape_for_display('a\nb')
         'a\\nb'
-        >>> escape_for_display("")
+        >>> escape_for_display('')
         '(empty)'
-        >>> escape_for_display("x\x00")
+        >>> escape_for_display('x\x00')
         'x\\x00'
     """
     if text is None or text == "":
@@ -72,12 +72,12 @@ def safe_convert(func: Callable[..., str], *args, **kwargs) -> str:
             caught.
 
     Example:
-        >>> safe_convert(int, "42")
+        >>> safe_convert(int, '42')
         '42'
-        >>> safe_convert(int, "x")
+        >>> safe_convert(int, 'x')
         "(not available: invalid literal for int() with base 10: 'x')"
     """
     try:
         return str(func(*args, **kwargs))
     except ValueError as e:
-        return f"(Not Available => {str(e)})"
+        return f"(Not Available => {str(e)}.)"

@@ -13,22 +13,25 @@ from utils import UIHandlerProtocol, RichUIHandler, get_time
 
 # Make the console object
 console = Console()
-install(show_locals=True)
+install()
 
 
 class Results:
     """Custom results printer that handles multiple hash outputs."""
 
     def __init__(self, ui: UIHandlerProtocol | None = None) -> None:
+        """Use the given UI handler, or create a Rich one."""
         self.ui = ui or RichUIHandler(get_time=get_time)
 
 
     def _confirm_results(self, saved_path: str) -> None:
+        """Do nothing; placeholder for confirming where results were saved."""
         pass
 
 
     @staticmethod
     def print_encode_decode_results_table(results_dict: dict) -> None:
+        """Print the results of a data conversion as a table."""
         table = Table(
             box=box.ROUNDED,
             title="\nConversion Results",
@@ -42,10 +45,18 @@ class Results:
         )
 
         table.add_column(
-            Text("Field", justify="left", style="bright_yellow"),
+            Text(
+                "Field",
+                justify="left",
+                style="bright_yellow",
+            ),
         )
         table.add_column(
-            Text("Value", justify="left", style="bright_yellow"),
+            Text(
+                "Value",
+                justify="left",
+                style="bright_yellow",
+            ),
             ratio=2,
             no_wrap=False,
             overflow="fold",
@@ -82,7 +93,9 @@ class Results:
 
         if results_dict.get("Validation OK") in ["False", "Partial"]:
             self.ui.error(f"Error: {results_dict.get('error')}")
-            return
+            # A partial directory run still has results worth showing
+            if results_dict.get("Validation OK") == "False":
+                return
 
         input_type = results_dict.get("Input Type", "Unknown")
 
@@ -106,10 +119,18 @@ class Results:
         )
 
         table.add_column(
-            Text("Field", justify="left", style="bright_white"),
+            Text(
+                "Field",
+                justify="left",
+                style="bright_white",
+            ),
         )
         table.add_column(
-            Text("Value", justify="left", style="bright_white"),
+            Text(
+                "Value",
+                justify="left",
+                style="bright_white",
+            ),
             ratio=2,
             no_wrap=False,
             overflow="fold",

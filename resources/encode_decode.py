@@ -10,7 +10,6 @@ from typing import Dict, Tuple
 from . import install
 from config.log_config import get_logger
 from config.results import Results
-from resources.decorators import handle_exceptions
 from utils import UIHandlerProtocol, RichUIHandler, get_time
 
 
@@ -74,7 +73,7 @@ class EncodeDecode:
         },
         "rotate_string": {
             "Ascii": "run_rotate_string"
-        }
+        },
     }
 
     LABELS = {
@@ -91,6 +90,7 @@ class EncodeDecode:
 
 
     def __init__(self, ui: UIHandlerProtocol | None = None) -> None:
+        """Use the given UI handler, or create a Rich one."""
         self.ui = ui or RichUIHandler(get_time=get_time)
 
 
@@ -104,9 +104,6 @@ class EncodeDecode:
         results["Input Type"] = self.LABELS[input_type]
         results["Input Value"] = user_input
         results["Validation OK"] = True
-
-        # if input_type == "rotate_string":
-        #     return self.run_rotate_string(input_value=user_input)
 
         # Get conversions for this input type
         conversions = self.INPUT_FORMATS.get(input_type, {})
@@ -133,17 +130,18 @@ class EncodeDecode:
 
 
     def run_encode_decode(self, input_type: str) -> None:
+        """Prompt for a value of the given input type and convert it."""
 
         VALID_OPTIONS = list(self.INPUT_FORMATS.keys())
         VALID_OPTIONS.append("rotate_string")
 
-        logger.info("The 'run_encode_decode()' method was called")
-        logger.info(f"The 'input_type' varaible was passed as '{input_type}'")
+        logger.info("The 'run_encode_decode()' method was called.")
+        logger.info(f"The 'input_type' varaible was passed as '{input_type}'.")
 
         try:
             if input_type not in VALID_OPTIONS:
                 self.ui.warning(
-                    f"The input type value {input_type} is not supported"
+                    f"The input type value {input_type} is not supported."
                 )
                 return
 
@@ -151,16 +149,15 @@ class EncodeDecode:
 
             logger.info(
                 f"Calling '_build_conversion_dict()' with user_input type: "
-                f"{type(user_input)}"
+                f"'{type(user_input)}'."
             )
-            logger.info(f"user_input value: {repr(user_input)[:50]}")
 
             # Single generic builder instead of 9 methods
             results = self._build_conversion_dict(input_type, user_input)
             Results.print_encode_decode_results_table(results_dict=results)
 
         except ValueError as err:
-            self.ui.error(f"Validation Error => {err}")
+            self.ui.error(f"Validation Error => {err}.")
             self.ui.info(
                 "[dim]Tip: Try simpler characters like letters and numbers."
             )
@@ -200,19 +197,23 @@ class EncodeDecode:
             False
         """
         if not input_value:
-            return False, "Input cannot be empty"
+            return False, "Input cannot be empty."
 
         if not isinstance(input_value, str):
-            return False, "Input must be a string"
+            return False, "Input must be a string."
 
         issues = []
         for pos, char in enumerate(input_value):
             code = ord(char)
 
             if code > 127:
-                issues.append(f"Position {pos} => Non-ASCII '{char}' (U+{code:04X})")
+                issues.append(
+                    f"Position {pos} => Non-ASCII '{char}' (U+{code:04X})."
+                )
             elif char in self.CONTROL_CHARS:
-                issues.append(f"Position {pos} => Control character (ord={code})")
+                issues.append(
+                    f"Position {pos} => Control character (ord={code})."
+                )
 
         if issues:
             return False, "; ".join(issues[:3]) + ("..." if len(issues) > 3 else "")
@@ -230,8 +231,8 @@ class EncodeDecode:
         Args:
             input_value (str): The text to sanitise.
             mode (str): 'strict' (default) raises ValueError on the first
-                control or non-ASCII character.  'replace' swaps each
-                offending character for '?'.  'remove' deletes them.
+                control or non-ASCII character. 'replace' swaps each
+                offending character for '?'. 'remove' deletes them.
 
         Returns:
             str: The sanitised text.
@@ -265,7 +266,7 @@ class EncodeDecode:
                 # Strict mode
                 else:
                     raise ValueError(
-                        f"Control character at position => ord({code})"
+                        f"Control character at position => ord({code})."
                     )
             # Non-ASCII characters
             else:
@@ -274,7 +275,7 @@ class EncodeDecode:
                 elif mode == "replace":
                     sanitized.append('?')
                 else:
-                    raise ValueError(f"Non-ASCII character => '{char}'")
+                    raise ValueError(f"Non-ASCII character => '{char}'.")
         return ''.join(sanitized)
 
 
@@ -449,7 +450,7 @@ class EncodeDecode:
         try:
             return base64.b64decode(cleaned, validate=True)
         except binascii.Error as err:
-            raise ValueError(f"Invalid Base64 input ({err}).") from err
+            raise ValueError(f"Invalid Base64 input => ({err}).") from err
 
 
     def base64_to_ascii(self, input_value: str) -> str:
@@ -634,7 +635,7 @@ class EncodeDecode:
             >>> Binary()._to_bytes('01001000 01101001')
             b'Hi'
         """
-        clean_binary = self._validate_binary(input=input_value)
+        clean_binary = self._validate_binary(input_value=input_value)
         return bytes(
             int(clean_binary[i : i + 8], 2)
             for i in range(0, len(clean_binary), 8)
@@ -786,7 +787,7 @@ class EncodeDecode:
             >>> Binary().binary_to_octal('01001000 01101001')
             '44151'
         """
-        clean_binary = self._validate_binary(input=input_value)
+        clean_binary = self._validate_binary(input_value=input_value)
         return oct(int(clean_binary, 2))[2:]
 
 
@@ -861,6 +862,7 @@ class EncodeDecode:
             >>> DecimalInteger().decimal_to_hexadecimal(-5)
             '-0x 05'
         """
+        input_value = self.format_decimal_int_input(input_value=input_value)
         sign = "-" if input_value < 0 else ""
         hex_str = f"{abs(input_value):x}"
         if len(hex_str) % 2 != 0:
@@ -1056,7 +1058,6 @@ class EncodeDecode:
 
 
 
-    @handle_exceptions
     def hex_to_ascii(self, input_value: str) -> str:
         """Convert hex text to a string (the bytes are read as UTF-8).
 
@@ -1080,7 +1081,6 @@ class EncodeDecode:
             raise ValueError("Data is not valid UTF-8 text.") from err
 
 
-    @handle_exceptions
     def hex_to_base64(self, input_value: str) -> str:
         """Convert hex text to Base64.
 
@@ -1100,13 +1100,11 @@ class EncodeDecode:
         return base64.b64encode(self._hex_to_bytes(input_value)).decode("utf-8")
 
 
-    @handle_exceptions
     def hex_to_base32(self, input_value: str) -> str:
         """Converts a hexadecimal string to its base32 representation."""
         return base64.b32encode(self._hex_to_bytes(input_value)).decode("utf-8")
 
 
-    @handle_exceptions
     def hex_to_binary(self, input_value: str) -> str:
         """Convert hex text to binary, one 8-bit group per byte.
 
@@ -1126,7 +1124,6 @@ class EncodeDecode:
         return " ".join(f"{b:08b}" for b in self._hex_to_bytes(input_value))
 
 
-    @handle_exceptions
     def hex_to_decimal(self, input_value: str) -> str:
         """Convert hex text to signed and unsigned decimal numbers.
 
@@ -1165,7 +1162,6 @@ class EncodeDecode:
         return decimal_results
 
 
-    @handle_exceptions
     def hex_to_decimal_bytes(self, input_value: str) -> str:
         """Converts each hex byte to its decimal value.
 
@@ -1199,7 +1195,6 @@ class EncodeDecode:
         return " ".join(decimal_bytes)
 
 
-    @handle_exceptions
     def hex_to_morse_code(self, input_value: str) -> str:
         """Convert the text that a hex string decodes to into Morse code.
 
@@ -1219,7 +1214,7 @@ class EncodeDecode:
             '.... ..'
         """
         return self.encode_morse_code(
-            input=self.hex_to_ascii(input_value)
+            input_value=self.hex_to_ascii(input_value)
         )
 
 
@@ -1343,7 +1338,7 @@ class EncodeDecode:
 
         # str.split() with no argument also absorbs tabs/newlines/multiple
         # spaces, so every word boundary is encoded the same way.
-        words = input.upper().split()
+        words = input_value.upper().split()
         return "  ".join(
             " ".join(self.MORSE_CODE_DICT[ch] for ch in word)
             for word in words
@@ -1511,6 +1506,9 @@ class EncodeDecode:
 
 
     def run_rotate_string(self, input_value: str) -> Dict[str, str]:
+        """Apply a Caesar shift chosen by the user and return the result
+        details.
+        """
         results = {}
         results["Input Type"] = "Rotate String"
         results["Input Value"] = input_value

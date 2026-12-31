@@ -3,4 +3,4 @@ from rich.traceback import install
 
 
 console = Console()
-install(show_locals=True, console=console)
+install(console=console)
