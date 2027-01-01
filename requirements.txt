@@ -5,3 +5,5 @@ cryptography == 49.0.0
 python-gnupg == 0.5.6
 python-magic-bin == 0.4.14
 rich >= 11.0.0
+tzdata
+pillow-heif >= 1.0

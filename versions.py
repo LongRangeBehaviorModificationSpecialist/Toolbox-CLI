@@ -5,7 +5,7 @@
 # Single source of version info
 __version__ = "0.4.18"
 __author__ = "@mikespon"
-__last_updated__ = "31-Dec-2026"
+__last_updated__ = "01-Jan-2027"
 __license__ = "MIT"
 __description__ = "DATA ENCRYPTOR/DECRYPTOR Utility"
 

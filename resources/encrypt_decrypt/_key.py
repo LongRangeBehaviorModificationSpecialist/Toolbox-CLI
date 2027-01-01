@@ -81,6 +81,39 @@ class KEY:
             f"The key file name was entered as '{key_file_name}'."
         )
 
+        use_password = self.ui.confirm(
+            "Do you want to use a password to derive the key ('N' will "
+            "generate a random key)?"
+        )
+        password = (
+            utils.get_confirmed_password(self.ui) if use_password else None
+        )
+
+        return self.create_key_file(key_file_dir, key_file_name, password)
+
+
+    def create_key_file(
+            self,
+            key_file_dir: Path | str,
+            key_file_name: str,
+            password: str | None = None,
+            verify_file: bool | None = None
+    ) -> Path:
+        """Write a new .key file.
+
+        Args:
+            key_file_dir: Folder to save the key in.
+            key_file_name: Name without the file extension.
+            password: Derive the key from this password. A random key is
+                generated if None.
+            verify_file: Whether to save a verification file. The user is
+                asked if None.
+
+        Returns:
+            Path: Path of the new key file.
+        """
+        key_file_dir = Path(key_file_dir).resolve()
+
         # Ensure target directory exists before writing
         key_file_dir.mkdir(parents=True, exist_ok=True)
 
@@ -88,13 +121,7 @@ class KEY:
         full_key_path = key_file_dir / f"{dt}_{key_file_name}.key"
         logger.info(f"Full path to the .key file is '{full_key_path}'.")
 
-        use_password = self.ui.confirm(
-            "Do you want to use a password to derive the key ('N' will "
-            "generate a random key)?"
-        )
-
-        if use_password:
-            password = utils.get_confirmed_password(self.ui)
+        if password:
             # Generate random salt and save it alongside the key
             salt = secrets.token_bytes(16)
             logger.info("Salt generated for Argon2id key derivation.")
@@ -109,7 +136,7 @@ class KEY:
             salt_path.write_bytes(salt)
             logger.info(f"Salt file saved as '{salt_path}'.")
             self.ui.info(
-                f"Salt filed saved as => [bright_blue][i]{salt_path}[/i][/blue]"
+                f"Salt filed saved as => [bright_blue][i]{salt_path}[/i][/]"
             )
         else:
             key = Fernet.generate_key()
@@ -138,11 +165,13 @@ class KEY:
                 f"[bright_blue][i]{key_file_hash_value}"
             )
 
-            make_key_verify_file = self.ui.confirm(
-                "Save a verification file in the same folder as the .key file?"
-            )
+            if verify_file is None:
+                verify_file = self.ui.confirm(
+                    "Save a verification file in the same folder as the "
+                    ".key file?"
+                )
 
-            if make_key_verify_file:
+            if verify_file:
                 key_file_hash_file = full_key_path.with_suffix(".key.sha256")
                 log_content = utils.format_key_file_log(
                     timestamp= utils.get_date_time(format="display"),
@@ -358,6 +387,7 @@ class KEY:
             List[Path]: List of successfully processed file paths.
         """
         action = action.lower().strip()
+        self.failed: List[Path] = []
         target_dir = Path(target_dir).resolve()
         key_file_path = Path(key_file_path).resolve()
 
@@ -407,7 +437,7 @@ class KEY:
             return []
 
         successful_files: List[Path] = []
-        failed_files: List[Path] = []
+        failed_files = self.failed
 
         for file_path in utils.confirm_and_track(self.ui, all_files, action):
             try:

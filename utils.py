@@ -379,12 +379,25 @@ def get_confirmed_password(ui) -> str | None:
             raise ValueError("Max passphrase attempts exceeded.")
 
         password = ui.prompt(
-            "Enter passphrase",
+            "Enter passphrase (or press [ENTER] to generate one)",
             password=True
         )
 
         if not password:
-            ui.warning("Passphrase cannot be empty.")
+            if not ui.confirm("Generate a strong password?", default=True):
+                ui.warning("Passphrase cannot be empty.")
+                continue
+            # Imported here because resources.password imports this module
+            from resources.password import generate_password
+            generated = generate_password()
+            # Plain print: Rich would read [brackets] as markup
+            print(f"\n    {generated}\n")
+            if ui.confirm(
+                "Have you saved it? It cannot be recovered",
+                default=False
+            ):
+                return generated
+            ui.warning("Password discarded.")
             continue
 
         # Confirmation entry

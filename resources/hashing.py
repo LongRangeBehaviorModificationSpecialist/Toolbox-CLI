@@ -5,6 +5,8 @@ from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
+import re
+from rich.markup import escape
 from rich.progress import track
 from typing import Dict, List, Any, Optional
 
@@ -628,6 +630,211 @@ class Hashing:
 
         with open(path, "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
+
+
+    # --- Verification
+
+    # Which algorithms produce a digest of each length
+    DIGEST_LENGTHS = {
+        32: ["md5"],
+        40: ["sha1"],
+        64: ["sha256"],
+        128: ["sha512", "blake2b"],
+    }
+
+
+    def verify_hash(
+            self,
+            target: str,
+            expected: str,
+            algorithms: Optional[List[str]] = None,
+            is_text: bool = False
+    ) -> bool:
+        """Compare a file or text against a known hash.
+
+        Args:
+            target: File path, or the text itself if is_text.
+            expected: Hexadecimal hash to compare with.
+            algorithms: Algorithms to try. Worked out from the length of the
+                hash if None.
+
+        Returns:
+            True on a match.
+
+        Raises:
+            ValueError: If the expected value cannot be a supported hash.
+        """
+        expected = expected.strip().lower()
+        candidates = algorithms or self.DIGEST_LENGTHS.get(len(expected))
+        if not candidates or not re.fullmatch(r"[0-9a-f]+", expected):
+            raise ValueError(
+                "Not a supported hash. Expected 32, 40, 64 or 128 "
+                "hexadecimal characters."
+            )
+
+        compute = (
+            self.compute_string_hash if is_text else self.compute_file_hash
+        )
+        results = compute(target, candidates)
+        name = escape("the text" if is_text else str(target))
+
+        for algo in candidates:
+            if results[self._get_hash_key(algo)] == expected:
+                self.ui.success(
+                    f"MATCH ({self.ALGORITHM_NAMES[algo]}) => {name}"
+                )
+                return True
+
+        names = " or ".join(self.ALGORITHM_NAMES[a] for a in candidates)
+        self.ui.error(f"MISMATCH ({names}) => {name}")
+        for algo in candidates:
+            self.ui.info(f"Actual   => {results[self._get_hash_key(algo)]}")
+        self.ui.info(f"Expected => {expected}")
+        return False
+
+
+    def _hash_folder(
+            self,
+            folder: Path,
+            algorithm: str,
+            recursive: bool,
+            skip: Path
+    ) -> tuple:
+        """Return ({relative path: hash}, [unreadable paths]) for a folder,
+        leaving out the file at 'skip'.
+        """
+        pattern = "**/*" if recursive else "*"
+        paths = sorted(
+            f for f in folder.glob(pattern)
+            if f.is_file() and f.resolve() != skip
+        )
+        hashes, unreadable = {}, []
+        for path in track(paths, description="Hashing"):
+            name = path.relative_to(folder).as_posix()
+            try:
+                hashes[name] = self._compute_hashes_for_file(
+                    str(path), [algorithm]
+                )[algorithm]
+            except OSError as err:
+                logger.error(f"Could not hash '{path}' => {err}.")
+                unreadable.append(name)
+        return hashes, unreadable
+
+
+    def save_manifest(
+            self,
+            folder: Path | str,
+            manifest: Path | str,
+            algorithm: str = "sha256",
+            recursive: bool = False
+    ) -> bool:
+        """Save the hashes of a folder's files for checking later.
+
+        Returns:
+            False if any file could not be read.
+        """
+        folder, manifest = Path(folder), Path(manifest).resolve()
+        if not folder.is_dir():
+            raise NotADirectoryError(f"Not a directory => '{folder}'.")
+        utils.check_overwrite(self.ui, manifest)
+
+        hashes, unreadable = self._hash_folder(
+            folder, algorithm, recursive, skip=manifest
+        )
+        manifest.write_text(
+            json.dumps(
+                {
+                    "algorithm": algorithm,
+                    "recursive": recursive,
+                    "created": datetime.now().isoformat(timespec="seconds"),
+                    "files": hashes,
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+
+        for name in unreadable:
+            self.ui.error(f"ERROR => {escape(name)} (not saved)")
+        self.ui.success(
+            f"Saved {len(hashes)} hash(es) => {escape(str(manifest))}"
+        )
+        return not unreadable
+
+
+    def check_manifest(
+            self,
+            folder: Path | str,
+            manifest: Path | str
+    ) -> bool:
+        """Report files that changed, disappeared or appeared since the
+        manifest was saved.
+
+        Returns:
+            True if nothing differs and every file could be read.
+        """
+        folder, manifest = Path(folder), Path(manifest).resolve()
+        if not folder.is_dir():
+            raise NotADirectoryError(f"Not a directory => '{folder}'.")
+        try:
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            saved = dict(data["files"])
+            algorithm = self._normalize_algorithm(data["algorithm"])
+            recursive = bool(data["recursive"])
+        except (ValueError, KeyError, TypeError, AttributeError) as err:
+            raise ValueError(
+                f"Not a saved hash file => '{manifest}'."
+            ) from err
+
+        current, unreadable = self._hash_folder(
+            folder, algorithm, recursive, skip=manifest
+        )
+        shared = saved.keys() & current.keys()
+        changed = sorted(n for n in shared if saved[n] != current[n])
+        missing = sorted(saved.keys() - current.keys() - set(unreadable))
+        new = sorted(current.keys() - saved.keys())
+
+        for label, names, show in (
+            ("CHANGED", changed, self.ui.error),
+            ("MISSING", missing, self.ui.error),
+            ("ERROR", unreadable, self.ui.error),
+            ("NEW", new, self.ui.warning),
+        ):
+            for name in names:
+                show(f"{label} => {escape(name)}")
+
+        self.ui.info(
+            f"Unchanged: {len(shared) - len(changed)}  "
+            f"Changed: {len(changed)}  Missing: {len(missing)}  "
+            f"New: {len(new)}  Errors: {len(unreadable)}"
+        )
+        return not (changed or missing or new or unreadable)
+
+
+    def run_verify_file(self) -> None:
+        """Prompt for a file and a known hash, then compare them."""
+        target = utils.get_file_path(self.ui)
+        expected = self.ui.prompt("Paste the expected hash")
+        self.verify_hash(target, expected)
+
+
+    def run_save_manifest(self) -> None:
+        """Prompt for a folder and where to save its hashes."""
+        folder = utils.get_directory_path(self.ui)
+        recursive = utils.select_recursive_option(self.ui)
+        manifest = self.ui.prompt(
+            "Save the hashes to which file?", default="hashes.json"
+        ).strip("\"'")
+        self.save_manifest(folder, manifest, recursive=recursive)
+
+
+    def run_check_manifest(self) -> None:
+        """Prompt for a folder and its saved hashes, then compare them."""
+        folder = utils.get_directory_path(self.ui)
+        manifest = utils.get_file_path(
+            self.ui, "Path of the saved hash file"
+        )
+        self.check_manifest(folder, manifest)
 
 
     def run_hash_with_ui_selection(self, input_type: str) -> Dict[str, Any]:

@@ -10,7 +10,7 @@ from typing import List, Optional, Tuple
 
 from . import install
 from config.log_config import get_logger
-from resources.signatures import FILE_SIGNATURES
+from resources.signatures import FILE_SIGNATURES, HEIF_BRANDS
 import utils
 from utils import UIHandlerProtocol, RichUIHandler, get_time
 
@@ -89,6 +89,10 @@ class FileTypeValidator:
         Returns:
             list of file types with a matching file signature.
         """
+        # Checked first, because some of the MP4 signatures match these too
+        if header_bytes[4:8] == b"ftyp" and header_bytes[8:12] in HEIF_BRANDS:
+            return [".heic", ".heif"]
+
         matches = []
 
         for ext, sig_list in FILE_SIGNATURES.items():

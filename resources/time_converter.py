@@ -32,6 +32,8 @@ Features:
 from datetime import datetime, timezone, timedelta
 import re
 from typing import Union, Optional, Tuple, List
+from rich.console import Console
+from rich.table import Table
 from zoneinfo import ZoneInfo
 TZ_AVAILABLE = True
 
@@ -94,7 +96,7 @@ class DecodeResult:
         """Format a datetime in the named style, defaulting to verbose."""
         styles = {
             "iso": dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "verbose": dt.strftime("%A, %B %d, %Y at %I:%M:%S %p UTC"),
+            "verbose": dt.strftime("%A, %B %d, %Y at %I:%M:%S %p %Z"),
             "short": dt.strftime("%Y-%m-%d %H:%M:%S UTC"),
             "compact": dt.strftime("%y-%m-%d %H:%M"),
             "full": dt.strftime("%A, %B %d, %Y %I:%M:%S %p (UTC)"),
@@ -208,8 +210,15 @@ class TimestampConverter:
     # --- PUBLIC API
 
     def _handle_time_decode_encode(self, method: str) -> None:
-        """Run the interactive decode or encode flow named by method."""
-        if method == "decode":
+        """Run the interactive flow: 'decode', 'encode' or 'ambiguity'."""
+        if method == "ambiguity":
+            ts_input = utils.get_time_converter_input(self.ui, method="decode")
+            if not ts_input:
+                self.ui.warning("No input provided.")
+                return
+            self.show_ambiguity_report(ts_input, self._prompt_timezone())
+
+        elif method == "decode":
             ts_input = utils.get_time_converter_input(self.ui, method="decode")
             if not ts_input:
                 self.ui.warning("No input provided.")
@@ -222,57 +231,7 @@ class TimestampConverter:
                     target_tz=target_tz
                 )
 
-                self.ui.success("Decoding Successful:")
-                self.ui.info(
-                    f"Format Detected".ljust(25) + "=>   [bright_blue]"
-                    f"{result['format']}."
-                )
-                if result.get("endianness") and result["endianness"] != "N/A":
-                    self.ui.info(
-                        f"Endianness".ljust(25) + "=>   [bright_blue]"
-                        f"{result['endianness'].title()}."
-                    )
-
-                conf = result.get("confidence", 0)
-                if conf >= 75:
-                    conf_label = "🟢 High"
-                elif conf >= 50:
-                    conf_label = "🟡 Medium"
-                else:
-                    conf_label = "🔴 Low"
-                self.ui.info(
-                    f"Confidence".ljust(25) + "=>   [bright_blue]"
-                    f"{conf:.1f}% ({conf_label})"
-                )
-                self.ui.info(
-                    f"Datetime (UTC)".ljust(25) + "=>   [bright_blue]"
-                    f"{result['iso_format']}"
-                )
-                self.ui.info(
-                    f"Human Readable".ljust(25) + "=>   [bright_blue]"
-                    f"{result['human_readable']}"
-                )
-                self.ui.info(
-                    f"Relative Time".ljust(25) + "=>   [bright_blue]"
-                    f"{result['relative_time']}"
-                )
-
-                if result.get("raw_value"):
-                    self.ui.info(
-                        f"Raw Value Used".ljust(25) + "=>   [bright_blue]"
-                        f"{result['raw_value']}"
-                    )
-
-                if result.get("local_time"):
-                    self.ui.info(
-                        f"Local Time".ljust(25) + "=>   [bright_blue]"
-                        f"{result['local_human_readable']}"
-                    )
-                    self.ui.info(
-                        f"Local Timezone".ljust(25) + "=>   [bright_blue]"
-                        f"{result['target_timezone']}"
-                    )
-                    #
+                self.show_decoded(result)
 
             except ValueError as err:
                 self.ui.error(f"DECODE FAILED => {err}")
@@ -312,31 +271,134 @@ class TimestampConverter:
                     target_format=target
                 )
 
-                self.ui.success("Encoding Successful:")
-                self.ui.info(
-                    f"Original Datetime".ljust(25) + "=>   [bright_blue]"
-                    f"{results['human_readable']}"
-                )
-                self.ui.info(
-                    f"ISO Format".ljust(25) + "=>   [bright_blue]"
-                    f"{results['input_datetime']}"
-                )
-
-                for key, value in sorted(results.items()):
-                    if key not in ("human_readable", "input_datetime"):
-                        if isinstance(value, int):
-                            self.ui.info(
-                                f"{key}".ljust(25) + "=>   [bright_blue]"
-                                f"{value}  [{(hex(value)).upper()}]"
-                            )
-                        else:
-                            self.ui.info(
-                                f"{key}".ljust(25) + "=>   [bright_blue]"
-                                f"{value}"
-                            )
+                self.show_encoded(results)
 
             except (ValueError, KeyError) as err:
                 self.ui.error(f"ENCODING FAILED => {err}")
+
+
+    def show_decoded(self, result: dict) -> None:
+        """Print one decoded result."""
+        self.ui.success("Decoding Successful:")
+        self.ui.info(
+            f"Format Detected".ljust(25) + "=>   [bright_blue]"
+            f"{result['format']}."
+        )
+        if result.get("endianness") and result["endianness"] != "N/A":
+            self.ui.info(
+                f"Endianness".ljust(25) + "=>   [bright_blue]"
+                f"{result['endianness'].title()}."
+            )
+
+        conf = result.get("confidence", 0)
+        if conf >= 75:
+            conf_label = "🟢 High"
+        elif conf >= 50:
+            conf_label = "🟡 Medium"
+        else:
+            conf_label = "🔴 Low"
+        self.ui.info(
+            f"Confidence".ljust(25) + "=>   [bright_blue]"
+            f"{conf:.1f}% ({conf_label})"
+        )
+        self.ui.info(
+            f"Datetime (UTC)".ljust(25) + "=>   [bright_blue]"
+            f"{result['iso_format']}"
+        )
+        self.ui.info(
+            f"Human Readable".ljust(25) + "=>   [bright_blue]"
+            f"{result['human_readable']}"
+        )
+        self.ui.info(
+            f"Relative Time".ljust(25) + "=>   [bright_blue]"
+            f"{result['relative_time']}"
+        )
+
+        if result.get("raw_value"):
+            self.ui.info(
+                f"Raw Value Used".ljust(25) + "=>   [bright_blue]"
+                f"{result['raw_value']}"
+            )
+
+        if result.get("local_time"):
+            self.ui.info(
+                f"Local Time".ljust(25) + "=>   [bright_blue]"
+                f"{result['local_human_readable']}"
+            )
+            self.ui.info(
+                f"Local Timezone".ljust(25) + "=>   [bright_blue]"
+                f"{result['target_timezone']}"
+            )
+            #
+
+
+    def show_encoded(self, results: dict) -> None:
+        """Print the encoded values."""
+        self.ui.success("Encoding Successful:")
+        self.ui.info(
+            f"Original Datetime".ljust(25) + "=>   [bright_blue]"
+            f"{results['human_readable']}"
+        )
+        self.ui.info(
+            f"ISO Format".ljust(25) + "=>   [bright_blue]"
+            f"{results['input_datetime']}"
+        )
+
+        for key, value in sorted(results.items()):
+            if key not in ("human_readable", "input_datetime"):
+                if isinstance(value, int):
+                    self.ui.info(
+                        f"{key}".ljust(25) + "=>   [bright_blue]"
+                        f"{value}  [{(hex(value)).upper()}]"
+                    )
+                else:
+                    self.ui.info(
+                        f"{key}".ljust(25) + "=>   [bright_blue]"
+                        f"{value}"
+                    )
+
+
+    def show_ambiguity_report(
+            self,
+            timestamp: str,
+            target_tz: Optional[str] = None
+    ) -> bool:
+        """Print every valid reading of a value, most likely first.
+
+        Returns:
+            False if there is no valid numeric interpretation.
+        """
+        report = self.get_ambiguity_report(timestamp, target_tz=target_tz)
+        if not report["interpretations"]:
+            self.ui.error(
+                f"No interpretations found => '{timestamp}'. Enter a number "
+                "or hex value."
+            )
+            return False
+
+        table = Table(title="Possible Interpretations", show_lines=True)
+        table.add_column("Format", overflow="fold")
+        table.add_column("Endian")
+        table.add_column("Confidence", justify="right")
+        table.add_column("Datetime (UTC)", overflow="fold")
+        if target_tz:
+            table.add_column(f"Local ({target_tz})", overflow="fold")
+
+        for interp in report["interpretations"]:
+            row = [
+                interp["format"],
+                interp["endianness"],
+                f"{interp['confidence']:.1f}%",
+                interp["short_format"],
+            ]
+            if target_tz:
+                row.append(interp["local_human_readable"] or "N/A")
+            table.add_row(*row)
+
+        Console().print(table)
+        if report["notes"]:
+            self.ui.info(report["notes"])
+        return True
 
 
     def decode(
@@ -820,7 +882,7 @@ class TimestampConverter:
 
         byte_array = bytearray.fromhex(clean)
         reversed_bytes = byte_array[::-1]
-        little_endian_value = int.from_bytes(reversed_bytes, byteorder="little")
+        little_endian_value = int.from_bytes(reversed_bytes, byteorder="big")
 
         return big_endian_value, little_endian_value
 
@@ -1148,7 +1210,7 @@ class TimestampConverter:
         elif format_name in ("windows_filetime", "chrome"):
             return self.WINDOWS_EPOCH + timedelta(seconds=raw_value)
         elif format_name == "microsoft_ticks":
-            return self.NET_EPOCH + timedelta(microseconds=raw_value * 10)
+            return self.NET_EPOCH + timedelta(seconds=raw_value)
         elif format_name == "ms_dos":
             if isinstance(raw_value, dict):
                 dp = raw_value.get("date", 0)

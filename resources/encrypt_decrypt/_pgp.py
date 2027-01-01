@@ -172,32 +172,30 @@ class PGP:
             )
 
 
-    def import_key(self) -> None:
+    def import_key(self, key_file: Path | str | None = None) -> bool:
         """Imports a PGP public or private key from an external file.
 
         Args:
-            key_path: Path to the key file. If None, prompts user.
-            silent: Suppress console output (useful for batch operations).
+            key_file: Path to the key file. If None, prompts user.
 
         Returns:
-            tuple[bool, str]: (success, fingerprint) where fingerprint is
-                None on failure
+            bool: True if a key was imported.
         """
         try:
-            key_file = utils.get_file_path(
+            key_file = key_file or utils.get_file_path(
                 self.ui,
                 "Enter the file path to the PGP key you want to import"
             )
 
             if not key_file:
                 self.ui.warning("No file path provided")
-                return
+                return False
 
             key_file = Path(key_file).resolve()
 
             if not key_file.exists():
                 self.ui.warning(f"File not found => {key_file}")
-                return
+                return False
 
             logger.info(f"Importing PGP key from => '{key_file}'.")
 
@@ -252,6 +250,8 @@ class PGP:
                 )
                 self.ui.info(f"Imported count => {imported}")
                 self.ui.warning(f"Failed count => {failed or 0}")
+
+            return bool(result.fingerprints)
 
         except Exception as err:
             logger.exception(f"Failed to import PGP key => {err}.")
@@ -488,15 +488,7 @@ class PGP:
 
         if action == "encrypt":
             if symmetric:
-                password = self.ui.prompt(
-                    "Enter a password to encrypt the file(s)",
-                    password=True
-                )
-                if not password:
-                    self.ui.warning(
-                        "A password is required for symmetric encryption."
-                    )
-                    return
+                password = utils.get_confirmed_password(self.ui)
             else:
                 # Asymmetric encryption - recipients required
                 email_input = self.ui.prompt(
@@ -580,15 +572,7 @@ class PGP:
 
         # Password (required for symmetric encryption)
         if symmetric:
-            password = self.ui.prompt(
-                "Enter passphrase for encryption",
-                password=True
-            )
-            if not password:
-                self.ui.warning(
-                    "A passphrase is required for symmetric encryption."
-                )
-                return
+            password = utils.get_confirmed_password(self.ui)
 
         elif action == "decrypt":
             enter_password = self.ui.confirm(
@@ -873,6 +857,7 @@ class PGP:
             List[Path]: List of successfully processed file paths.
         """
         action = action.lower().strip()
+        self.failed: List[Path] = []
         target_dir = Path(target_dir).resolve()
 
         if not utils.verify_is_directory(self.ui, target_dir=target_dir):
@@ -944,7 +929,7 @@ class PGP:
             return []
 
         successful_files: List[Path] = []
-        failed_files: List[Path] = []
+        failed_files = self.failed
 
         for file_path in utils.confirm_and_track(self.ui, all_files, action):
             try:
@@ -989,6 +974,10 @@ class PGP:
             detached: bool = True,
             clearsign: bool = False,
             armored: bool | None = None,
+            target_file: Path | str | None = None,
+            signer_email: str | None = None,
+            password: str | None = None,
+            sig_type: str | None = None,
     ) -> Path:
         """Signs a file using PGP/GPG, producing either a detached signature
         or a clearsigned document.
@@ -1001,6 +990,9 @@ class PGP:
                 Overrides `detached` when True.
             armored: True => ASCII-armored output; False => binary. If None,
                 uses the instance default.
+            target_file, signer_email, password: Asked for if None.
+            sig_type: '1' clearsign, '2' detached, '3' inline. Asked for if
+                None.
         Returns:
             Path: Path to the resulting signature or signed file.
 
@@ -1009,7 +1001,7 @@ class PGP:
             ValueError: If signer_email is empty or invalid.
             RuntimeError: If the GPG signing operation fails.
         """
-        target_file = utils.get_file_path(
+        target_file = target_file or utils.get_file_path(
             self.ui, "Enter the path of the file to be signed"
         )
         target_file = Path(target_file).resolve()
@@ -1020,7 +1012,7 @@ class PGP:
                 f"Invalid target file => '{target_file}'."
             )
 
-        signer_email = self.ui.prompt(
+        signer_email = signer_email or self.ui.prompt(
             "Enter the email address or key ID of the signer's private key"
         )
         if not signer_email:
@@ -1032,10 +1024,11 @@ class PGP:
             )
             raise ValueError("No key ID provided.")
 
-        password = self.ui.prompt(
-            "Enter the passphrase for the signer's private key",
-            password=True
-        )
+        if password is None:
+            password = self.ui.prompt(
+                "Enter the passphrase for the signer's private key",
+                password=True
+            )
 
         use_armored = (
             armored if armored is not None
@@ -1044,7 +1037,7 @@ class PGP:
             )
         )
 
-        sig_type = self.ui.prompt(
+        sig_type = sig_type or self.ui.prompt(
             "What type of signature do you want to use to sign this file? "
             "(1=clearsign, 2=detached, 3=other)",
             choices=["1", "2", "3"],

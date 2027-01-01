@@ -160,7 +160,7 @@ class PgpTests(unittest.TestCase):
     def test_single_file_uses_prompted_path(self):
         """Single-file encryption acts on the path the user typed."""
         self.ui.prompt.side_effect = [
-            "1", PASSWORD, str(self.data / "a.txt"), ""
+            "1", PASSWORD, PASSWORD, str(self.data / "a.txt"), ""
         ]
         self.ui.confirm.return_value = False
         self.pgp._handle_pgp_process_file("encrypt")
@@ -183,7 +183,7 @@ class PgpTests(unittest.TestCase):
 
     def test_folder_menu_action(self):
         """The folder menu handler encrypts the files in the chosen folder."""
-        self.ui.prompt.side_effect = [str(self.data), "", PASSWORD]
+        self.ui.prompt.side_effect = [str(self.data), "", PASSWORD, PASSWORD]
         self.ui.confirm.side_effect = [False, True, False, True]
         self.pgp._handle_pgp_process_folder("encrypt")
         self.assertTrue((self.data / "a.txt.pgp").is_file())

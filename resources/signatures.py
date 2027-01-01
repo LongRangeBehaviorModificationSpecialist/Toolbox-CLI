@@ -3,6 +3,13 @@
 from typing import Dict, List
 
 
+# HEIC/HEIF files start with a box whose length varies, so they are matched on
+# "ftyp" at offset 4 followed by one of these brands at offset 8
+HEIF_BRANDS = (
+    b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1"
+)
+
+
 # Built-in file signatures (magic bytes)
 FILE_SIGNATURES: Dict[str, List[bytes]] = {
     ".3gp": [
@@ -34,12 +41,11 @@ FILE_SIGNATURES: Dict[str, List[bytes]] = {
     ".gif": [b"\x47\x49\x46\x38\x37\x61", b"\x47\x49\x46\x38\x39\x61"],
     ".gpg": [b"\x99\x00", b"\x99\x01", b"\x95\x00", b"\xa6\x00"],
     ".gzip": [b"\x1f\x8b\x08"],
-    ".heic": [b"\x00\x00\x00$ftypheic"],
-    ".heif": [b"\x00\x00\x00\x18\x66\x74\x79\x70\x68\x65\x69\x63"],
     ".htm": [b"\x3C\x21\x44\x4F\x43\x54\x59\x50\x45\x20\x68\x74\x6D\x6C"],
     ".html": [
         b"\x3C\x21\x44\x4F\x43\x54\x59\x50\x45\x20\x68\x74\x6D\x6C",
-        b"\x3c\x21\x64\x6f\x63\x74\x79\x70",
+        b"\x3C\x21\x44\x4F\x43\x54\x59\x50\x45\x20\x48\x54\x4D\x4C",
+        b"\x3C\x21\x64\x6f\x63\x74\x79\x70",
     ],
     ".ico": [b"\x00\x00\x01\x00"],
     ".iso": [b"\x43\x44\x30\x30\x31"],

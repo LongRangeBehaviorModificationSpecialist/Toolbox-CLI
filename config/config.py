@@ -38,11 +38,23 @@ class FileTypeCheckerMethod(Enum):
 class TimeConvertMethod(Enum):
     TIME_DECODE = "1"
     TIME_ENCODE = "2"
+    TIME_AMBIGUITY = "3"
 
 class HashingMethod(Enum):
     HASH_STR = "1"
     HASH_FILE = "2"
     HASH_DIR = "3"
+    VERIFY_FILE = "4"
+    SAVE_HASHES = "5"
+    CHECK_HASHES = "6"
+
+class PasswordMethod(Enum):
+    GENERATE = "1"
+
+class ImageMethod(Enum):
+    ENCODE = "1"
+    DECODE = "2"
+    HEIC = "3"
 
 
 @dataclass
@@ -519,7 +531,17 @@ MAIN_CATEGORIES_CONFIG = {
                 handler_module="time_converter",
                 handler_method="_handle_time_decode_encode",
                 handler_kwargs={"method": "encode"},
-            )
+            ),
+            # LEVEL 1 sub-menu (w/o child menu)
+            TimeConvertMethod.TIME_AMBIGUITY.value: SubMenuCategory(
+                key="3",
+                label="Show every possible reading of a value",
+                description="",
+                method_enum=TimeConvertMethod.TIME_AMBIGUITY,
+                handler_module="time_converter",
+                handler_method="_handle_time_decode_encode",
+                handler_kwargs={"method": "ambiguity"},
+            ),
         }
     ),
     # LEVEL 0 menu item - Hashing
@@ -557,6 +579,85 @@ MAIN_CATEGORIES_CONFIG = {
                 handler_module="hashing",
                 handler_method="run_hash_with_ui_selection",
                 handler_kwargs={"input_type": "directory"},
+            ),
+            # LEVEL 1 sub-menu (w/o child menu)
+            HashingMethod.VERIFY_FILE.value: SubMenuCategory(
+                key="4",
+                label="Verify a file against a known hash",
+                description="Check a download or copy",
+                method_enum=HashingMethod.VERIFY_FILE,
+                handler_module="hashing",
+                handler_method="run_verify_file",
+            ),
+            # LEVEL 1 sub-menu (w/o child menu)
+            HashingMethod.SAVE_HASHES.value: SubMenuCategory(
+                key="5",
+                label="Save a folder's hashes",
+                description="Record files to check later",
+                method_enum=HashingMethod.SAVE_HASHES,
+                handler_module="hashing",
+                handler_method="run_save_manifest",
+            ),
+            # LEVEL 1 sub-menu (w/o child menu)
+            HashingMethod.CHECK_HASHES.value: SubMenuCategory(
+                key="6",
+                label="Check a folder against saved hashes",
+                description="Find changed, missing and new files",
+                method_enum=HashingMethod.CHECK_HASHES,
+                handler_module="hashing",
+                handler_method="run_check_manifest",
+            ),
+        },
+    ),
+    # LEVEL 0 menu item - Password Generator
+    "6": MainMenuCategory(
+        key="6",
+        label="Password Generator",
+        description="Create strong random passwords",
+        submenu_categories={
+            # LEVEL 1 sub-menu (w/o child menu)
+            PasswordMethod.GENERATE.value: SubMenuCategory(
+                key="1",
+                label="Generate passwords",
+                description="Generate new password(s)",
+                method_enum=PasswordMethod.GENERATE,
+                handler_module="password",
+                handler_method="run",
+            ),
+        },
+    ),
+    # LEVEL 0 menu item - Image / Base64
+    "7": MainMenuCategory(
+        key="7",
+        label="Image Converter",
+        description="Base64 and HEIC conversion",
+        submenu_categories={
+            # LEVEL 1 sub-menu (w/o child menu)
+            ImageMethod.ENCODE.value: SubMenuCategory(
+                key="1",
+                label="Image to Base64",
+                description="Convert image to Base64 string",
+                method_enum=ImageMethod.ENCODE,
+                handler_module="image",
+                handler_method="run_encode",
+            ),
+            # LEVEL 1 sub-menu (w/o child menu)
+            ImageMethod.DECODE.value: SubMenuCategory(
+                key="2",
+                label="Base64 to image",
+                description="Convert Base64 string to image",
+                method_enum=ImageMethod.DECODE,
+                handler_module="image",
+                handler_method="run_decode",
+            ),
+            # LEVEL 1 sub-menu (w/o child menu)
+            ImageMethod.HEIC.value: SubMenuCategory(
+                key="3",
+                label="HEIC to JPG or PNG",
+                description="Convert a photo or a folder of photos",
+                method_enum=ImageMethod.HEIC,
+                handler_module="heic",
+                handler_method="run",
             ),
         },
     ),

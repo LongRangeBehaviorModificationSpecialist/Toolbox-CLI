@@ -1505,9 +1505,13 @@ class EncodeDecode:
         return int(n)
 
 
-    def run_rotate_string(self, input_value: str) -> Dict[str, str]:
-        """Apply a Caesar shift chosen by the user and return the result
-        details.
+    def run_rotate_string(
+            self,
+            input_value: str,
+            shift: int | None = None
+    ) -> str | Dict[str, str]:
+        """Apply a Caesar shift and return the shifted text. The user is
+        asked for the shift if none is given.
         """
         results = {}
         results["Input Type"] = "Rotate String"
@@ -1515,7 +1519,8 @@ class EncodeDecode:
         results["Validation OK"] = True
 
         try:
-            n: int = self.get_cipher_shift_value()
+            n = self.get_cipher_shift_value() if shift is None else shift
+            n %= 26
             lc = string.ascii_lowercase
             uc = string.ascii_uppercase
             trans = str.maketrans(
